@@ -57,7 +57,7 @@ export default function OrderItemsTable({
                               <button 
                                   type="button" 
                                   onClick={() => handleChangeProduct(idx)}
-                                  className="text-[10px] items-center text-blue-600 hover:text-blue-800 font-medium"
+                                  className="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 font-medium transition-colors"
                               >
                                   Change
                               </button>

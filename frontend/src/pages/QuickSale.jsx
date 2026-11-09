@@ -48,6 +48,7 @@ export default function QuickSale() {
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
   const [tempProductName, setTempProductName] = useState('');
   const [activeProductRowIndex, setActiveProductRowIndex] = useState(null);
+  const activeProductRowIndexRef = useRef(null);
 
   // Check hatch for modal
   // Check hatch for modal
@@ -68,57 +69,84 @@ export default function QuickSale() {
   };
 
   const handleItemChange = (index, field, val) => {
-    const newItems = [...items];
-    const item = { ...newItems[index], [field]: val };
-    
-    // Auto calc total
-    if (field === 'quantity' || field === 'unitPrice') {
-      item.lineTotal = Number(item.quantity || 0) * Number(item.unitPrice || 0);
-    }
+    setItems(prev => {
+      const newItems = [...prev];
+      if (!newItems[index]) return prev;
+      const item = { ...newItems[index], [field]: val };
+      
+      // Auto calc total
+      if (field === 'quantity' || field === 'unitPrice') {
+        item.lineTotal = Number(item.quantity || 0) * Number(item.unitPrice || 0);
+      }
 
-    // If field is productName, we don't clear productId here anymore for the same reason
-    
-    newItems[index] = item;
-    newItems[index] = item;
-    setItems(newItems);
+      newItems[index] = item;
+      return newItems;
+    });
     
     // Clear invalid status if user is editing
     if (invalidItems.includes(index)) {
-        setInvalidItems(prev => prev.filter(i => i !== index));
+      setInvalidItems(prev => prev.filter(i => i !== index));
     }
   };
 
   const handleChangeProduct = (index) => {
-    const newItems = [...items];
-    newItems[index] = {
+    setItems(prev => {
+      const newItems = [...prev];
+      if (!newItems[index]) return prev;
+      newItems[index] = {
         ...newItems[index],
         productId: null,
         productName: '',
         unitPrice: 0,
-        lineTotal: 0
-    };
-    setItems(newItems);
+        lineTotal: 0,
+        product: null,
+        estimateData: null,
+        savedEstimateId: null,
+      };
+      return newItems;
+    });
+    setInvalidItems(prev => prev.filter(i => i !== index));
   };
 
   const handleProductSelect = (index, product) => {
-    const newItems = [...items];
-    newItems[index] = {
-      ...newItems[index],
-      productId: product.id,
-      productName: product.name,
-      unitPrice: Number(product.defaultUnitPrice),
-      lineTotal: Number(newItems[index].quantity || 0) * Number(product.defaultUnitPrice),
-    };
-    setItems(newItems);
+    if (!product) return;
+    const effectivePrice = product.estimateData?.quotedAmount
+      ? Number(product.estimateData.quotedAmount)
+      : Number(product.defaultUnitPrice || 0);
+
+    setItems(prev => {
+      const newItems = [...prev];
+      const currentItem = newItems[index] || {};
+      const qty = Number(currentItem.quantity) > 0 ? Number(currentItem.quantity) : 1;
+
+      newItems[index] = {
+        ...currentItem,
+        productId: product.id,
+        productName: product.name,
+        product: product,
+        quantity: qty,
+        unitPrice: effectivePrice,
+        lineTotal: qty * effectivePrice,
+        estimateData: product.estimateData || currentItem.estimateData || null,
+        savedEstimateId: product.savedEstimateId || currentItem.savedEstimateId || null,
+      };
+      return newItems;
+    });
+
+    // Clear invalid status when product is selected
+    setInvalidItems(prev => prev.filter(i => i !== index));
   };
 
   const addItem = () => {
-    setItems([...items, { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }]);
+    setItems(prev => [...prev, { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }]);
   };
 
   const removeItem = (index) => {
-    if (items.length === 1) return;
-    setItems(items.filter((_, i) => i !== index));
+    setItems(prev => {
+      if (prev.length === 1) return prev;
+      return prev.filter((_, i) => i !== index);
+    });
+    setInvalidItems(prev => prev.filter(i => i !== index).map(i => (i > index ? i - 1 : i)));
   };
 
   const handleSave = async (options = {}) => {
@@ -319,7 +347,10 @@ export default function QuickSale() {
             addItem={addItem}
             calculateTotal={calculateTotal}
             setTempProductName={setTempProductName}
-            setActiveProductRowIndex={setActiveProductRowIndex}
+            setActiveProductRowIndex={(idx) => {
+              setActiveProductRowIndex(idx);
+              activeProductRowIndexRef.current = idx;
+            }}
             setIsProductModalOpen={setIsProductModalOpen}
             isItemInvalid={(item, idx) => invalidItems.includes(idx)}
             itemRefs={itemRefs}
@@ -438,8 +469,9 @@ export default function QuickSale() {
              isModal={true}
              initialData={{ name: tempProductName }}
              onSuccess={(newProduct) => {
-                 if (activeProductRowIndex !== null) {
-                     handleProductSelect(activeProductRowIndex, newProduct);
+                 const targetIndex = activeProductRowIndexRef.current ?? activeProductRowIndex;
+                 if (targetIndex !== null) {
+                     handleProductSelect(targetIndex, newProduct);
                  }
                  window.location.hash = '';
              }}

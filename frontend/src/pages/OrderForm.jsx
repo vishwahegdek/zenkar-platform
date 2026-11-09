@@ -257,60 +257,77 @@ export default function OrderForm() {
   };
 
   const handleItemBlur = (index) => {
-    const newItems = [...formData.items];
-    newItems[index] = { ...newItems[index], touched: true };
-    setFormData({ ...formData, items: newItems });
+    setFormData(prev => {
+      const newItems = [...prev.items];
+      if (!newItems[index]) return prev;
+      newItems[index] = { ...newItems[index], touched: true };
+      return { ...prev, items: newItems };
+    });
   };
 
   const handleItemChange = (index, field, val) => {
-    const newItems = [...formData.items];
-    const item = { ...newItems[index], [field]: val };
-    
-    // Auto calc total
-    if (field === 'quantity' || field === 'unitPrice') {
-      item.lineTotal = Number(item.quantity || 0) * Number(item.unitPrice || 0);
-    }
+    setFormData(prev => {
+      const newItems = [...prev.items];
+      if (!newItems[index]) return prev;
+      const item = { ...newItems[index], [field]: val };
+      
+      // Auto calc total
+      if (field === 'quantity' || field === 'unitPrice') {
+        item.lineTotal = Number(item.quantity || 0) * Number(item.unitPrice || 0);
+      }
 
-    // If field is productName, we don't clear productId here anymore because input is locked if ID exists.
-    // If we are here, it means ID is likely null or we are typing in Autocomplete.
-    
-    newItems[index] = item;
-    setFormData({ ...formData, items: newItems });
+      newItems[index] = item;
+      return { ...prev, items: newItems };
+    });
   };
 
   const handleChangeProduct = (index) => {
-    const newItems = [...formData.items];
-    newItems[index] = {
+    setFormData(prev => {
+      const newItems = [...prev.items];
+      if (!newItems[index]) return prev;
+      newItems[index] = {
         ...newItems[index],
         productId: null,
         productName: '',
         unitPrice: 0,
-        lineTotal: 0
-    };
-    setFormData({ ...formData, items: newItems });
+        lineTotal: 0,
+        product: null,
+        estimateData: null,
+        savedEstimateId: null,
+        touched: false,
+      };
+      return { ...prev, items: newItems };
+    });
   };
 
   const handleProductSelect = (index, product) => {
+    if (!product) return;
     const isDf = isDoorFrameProduct(product);
     const isEst = isEstimateCategoryOrProduct(product);
 
-    const newItems = [...formData.items];
     const effectivePrice = product.estimateData?.quotedAmount
       ? Number(product.estimateData.quotedAmount)
       : Number(product.defaultUnitPrice || 0);
 
-    newItems[index] = {
-      ...newItems[index],
-      productId: product.id,
-      productName: product.name,
-      product: product,
-      quantity: qty,
-      unitPrice: effectivePrice,
-      lineTotal: qty * effectivePrice,
-      estimateData: product.estimateData || newItems[index]?.estimateData || null,
-      savedEstimateId: product.savedEstimateId || newItems[index]?.savedEstimateId || null,
-    };
-    setFormData({ ...formData, items: newItems });
+    setFormData(prev => {
+      const newItems = [...prev.items];
+      const currentItem = newItems[index] || {};
+      const qty = Number(currentItem.quantity) > 0 ? Number(currentItem.quantity) : 1;
+
+      newItems[index] = {
+        ...currentItem,
+        productId: product.id,
+        productName: product.name,
+        product: product,
+        quantity: qty,
+        unitPrice: effectivePrice,
+        lineTotal: qty * effectivePrice,
+        estimateData: product.estimateData || currentItem.estimateData || null,
+        savedEstimateId: product.savedEstimateId || currentItem.savedEstimateId || null,
+        touched: false,
+      };
+      return { ...prev, items: newItems };
+    });
 
     // If product is from Doors & Frames or Furniture, launch estimate workflow if not already has estimateData
     if ((isDf || isEst) && !product.estimateData) {
@@ -321,41 +338,45 @@ export default function OrderForm() {
 
   const handleEstimateUpdated = (payload) => {
     if (activeEstimateRowIndex === null) return;
-    const newItems = [...formData.items];
-    const currentItem = newItems[activeEstimateRowIndex];
-    if (!currentItem) return;
+    setFormData(prev => {
+      const newItems = [...prev.items];
+      const currentItem = newItems[activeEstimateRowIndex];
+      if (!currentItem) return prev;
 
-    const newUnitPrice = payload?.updateLinePrice && payload?.unitPrice !== undefined
-      ? Number(payload.unitPrice)
-      : currentItem.unitPrice;
+      const newUnitPrice = payload?.updateLinePrice && payload?.unitPrice !== undefined
+        ? Number(payload.unitPrice)
+        : currentItem.unitPrice;
 
-    const qty = Number(currentItem.quantity) || 1;
+      const qty = Number(currentItem.quantity) > 0 ? Number(currentItem.quantity) : 1;
 
-    newItems[activeEstimateRowIndex] = {
-      ...currentItem,
-      productId: payload?.productId || currentItem.productId,
-      productName: payload?.productName || currentItem.productName,
-      product: payload?.product || currentItem.product,
-      estimateData: payload?.estimateData ?? null,
-      savedEstimateId: payload?.savedEstimateId ?? null,
-      unitPrice: newUnitPrice,
-      lineTotal: qty * newUnitPrice,
-    };
-    setFormData({ ...formData, items: newItems });
-  };
-
-  const addItem = () => {
-    setFormData({
-      ...formData,
-      items: [...formData.items, { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }]
+      newItems[activeEstimateRowIndex] = {
+        ...currentItem,
+        productId: payload?.productId || currentItem.productId,
+        productName: payload?.productName || currentItem.productName,
+        product: payload?.product || currentItem.product,
+        estimateData: payload?.estimateData ?? null,
+        savedEstimateId: payload?.savedEstimateId ?? null,
+        unitPrice: newUnitPrice,
+        lineTotal: qty * newUnitPrice,
+      };
+      return { ...prev, items: newItems };
     });
   };
 
+  const addItem = () => {
+    setFormData(prev => ({
+      ...prev,
+      items: [...prev.items, { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }]
+    }));
+  };
+
   const removeItem = (index) => {
-    if (formData.items.length === 1) return;
-    setFormData({
-      ...formData,
-      items: formData.items.filter((_, i) => i !== index)
+    setFormData(prev => {
+      if (prev.items.length === 1) return prev;
+      return {
+        ...prev,
+        items: prev.items.filter((_, i) => i !== index)
+      };
     });
   };
 

@@ -47,7 +47,11 @@ export default function Autocomplete({
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+    };
   }, [wrapperRef]);
 
   // Mobile-friendly auto-focus with delay and scroll
@@ -58,17 +62,40 @@ export default function Autocomplete({
   }, [autoFocus]);
 
   const handleSelect = (item) => {
-    setQuery(item[displayKey]);
-    onChange(item[displayKey]); // Update parent text value
-    if (onSelect) onSelect(item); // Pass full object to parent
+    if (!item) return;
     setIsOpen(false);
+    setQuery(item[displayKey] || '');
+    if (onSelect) {
+      try {
+        onSelect(item);
+      } catch (err) {
+        console.error('Error in Autocomplete onSelect:', err);
+      }
+    } else if (onChange) {
+      onChange(item[displayKey]);
+    }
   };
 
   const handleChange = (e) => {
     const val = e.target.value;
     setQuery(val);
-    onChange(val);
+    if (onChange) onChange(val);
     setIsOpen(true);
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      if (showDropdown && suggestions.length > 0) {
+        e.preventDefault();
+        handleSelect(suggestions[0]);
+      } else if (showCreateOption) {
+        e.preventDefault();
+        setIsOpen(false);
+        onCreate(query);
+      }
+    } else if (e.key === 'Escape') {
+      setIsOpen(false);
+    }
   };
 
   return (
@@ -77,7 +104,11 @@ export default function Autocomplete({
       <input
         ref={inputRef}
         type="text"
-        className={`w-full px-4 py-2 rounded-lg border transition-all text-sm ${
+        autoCapitalize="none"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck="false"
+        className={`w-full px-3 py-2 rounded-lg border transition-all text-sm ${
            error 
              ? 'border-red-600 bg-red-100 text-red-900 focus:ring-2 focus:ring-red-500/20'
              : 'border-gray-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
@@ -85,6 +116,7 @@ export default function Autocomplete({
         placeholder={placeholder}
         value={query}
         onChange={handleChange}
+        onKeyDown={handleKeyDown}
         onFocus={() => setIsOpen(true)}
         onBlur={onBlur}
       />
@@ -93,11 +125,15 @@ export default function Autocomplete({
         <ul className="absolute z-50 w-full mt-1 bg-white rounded-lg shadow-xl border border-gray-200 max-h-64 overflow-auto py-1 text-sm divide-y divide-gray-100">
           {showCreateOption && (
              <li
-              className="px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors text-blue-600 font-medium border-b border-gray-100 mb-1"
-              onMouseDown={(e) => {
+              className="px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors text-blue-600 font-medium border-b border-gray-100 mb-1 min-h-[44px] flex items-center"
+              onPointerDown={(e) => {
                   e.preventDefault(); 
-                  onCreate(query);
                   setIsOpen(false);
+                  onCreate(query);
+              }}
+              onClick={() => {
+                  setIsOpen(false);
+                  onCreate(query);
               }}
             >
               + Create "{query}"
@@ -108,8 +144,9 @@ export default function Autocomplete({
               return (
                 <li
                   key={item.id}
-                  className="cursor-pointer transition-colors"
-                  onMouseDown={(e) => { e.preventDefault(); handleSelect(item); }}
+                  className="cursor-pointer transition-colors min-h-[44px]"
+                  onPointerDown={(e) => { e.preventDefault(); handleSelect(item); }}
+                  onClick={() => handleSelect(item)}
                 >
                   {renderItem(item)}
                 </li>
@@ -122,12 +159,13 @@ export default function Autocomplete({
             return (
               <li
                 key={item.id}
-                className={`px-4 py-2.5 cursor-pointer transition-colors ${
+                className={`px-4 py-2.5 md:py-2.5 cursor-pointer transition-colors min-h-[44px] flex flex-col justify-center ${
                   isEstimate
                     ? 'bg-amber-50/80 hover:bg-amber-100/90 border-l-4 border-l-amber-500'
                     : 'hover:bg-blue-50'
                 }`}
-                onMouseDown={(e) => { e.preventDefault(); handleSelect(item); }}
+                onPointerDown={(e) => { e.preventDefault(); handleSelect(item); }}
+                onClick={() => handleSelect(item)}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="font-medium text-gray-900 flex items-center gap-1.5 flex-wrap">
