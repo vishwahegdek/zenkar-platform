@@ -2,6 +2,7 @@ import { Module, NestModule, MiddlewareConsumer } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core'; // Import APP_GUARD
 import { ScheduleModule } from '@nestjs/schedule'; // Import ScheduleModule
 import { AppController } from './app.controller';
+import { HealthController } from './health/health.controller';
 import { AppService } from './app.service';
 import { PrismaModule } from './prisma/prisma.module';
 import { CustomersModule } from './customers/customers.module';
@@ -50,7 +51,7 @@ import { UploadsModule } from './uploads/uploads.module';
     WoodTypesModule,
     SavedEstimatesModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, HealthController],
   providers: [
     AppService,
     {

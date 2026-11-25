@@ -19,7 +19,7 @@ Future enhancements for the Zenkar Platform.
 ## 🚀 Future Deployment Improvements
 - [ ] **Automate Build & Push**: Set up CI to build Docker images and push to a container registry (e.g., GHCR, Docker Hub). This avoids building on the server and ensures artifacts are immutable.
 - [ ] **Dedicated Staging User**: Create a `deploy-staging` user on the server with restricted permissions to strictly isolate staging from the production environment.
-- [ ] **Implement Health Check**: Add a proper `/api/health` endpoint in the NestJS backend to return 200 OK, enabling reliable uptime monitoring.
+- [x] **Implement Health Check**: `GET /api/health` (public) returns 200 with API + DB status, or 503 if the database is unreachable (2026-11-25). Point Uptime Kuma at it.
 - [ ] **Automate Migrations**: Integrate `npx prisma migrate deploy` into the container's startup script (entrypoint) to ensure the database schema is always in sync with the code on startup.
 - [ ] **Fix File Permissions**: Refactor Dockerfiles to run applications as a non-root user (e.g., `node` user) to prevent file ownership conflicts on the host volume.
 
