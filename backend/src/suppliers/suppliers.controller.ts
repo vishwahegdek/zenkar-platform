@@ -10,7 +10,7 @@ export class SuppliersController {
     @Body() createData: { name: string; phone?: string; address?: string },
     @Request() req: any,
   ) {
-    const userId = req.user?.id;
+    const userId = req.user?.userId;
     return this.suppliersService.create({ ...createData, userId });
   }
 

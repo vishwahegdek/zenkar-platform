@@ -8,6 +8,7 @@ import {
   Delete,
   Query,
   Req,
+  Headers,
 } from '@nestjs/common';
 import { ExpensesService } from './expenses.service';
 import { Prisma } from '@prisma/client';
@@ -15,7 +16,12 @@ import { Prisma } from '@prisma/client';
 import { CreateExpenseDto } from './dto/create-expense.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 
-import { ApiTags, ApiOperation, ApiResponse, ApiQuery } from '@nestjs/swagger';
+import {
+  ApiTags,
+  ApiOperation,
+  ApiQuery,
+  ApiHeader,
+} from '@nestjs/swagger';
 
 @ApiTags('expenses')
 @Controller('expenses')
@@ -24,9 +30,22 @@ export class ExpensesController {
 
   @Post()
   @ApiOperation({ summary: 'Create a new expense' })
-  create(@Req() req, @Body() createExpenseDto: CreateExpenseDto) {
-    const userId = req.user.id;
-    return this.expensesService.createExpense(userId, createExpenseDto);
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Client-generated unique key (e.g. a UUID per expense form). Repeating a request with the same key returns the expense created by the first one instead of creating a duplicate. [EXP-04]',
+  })
+  create(
+    @Req() req,
+    @Body() createExpenseDto: CreateExpenseDto,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.expensesService.createExpense(
+      req.user?.userId,
+      createExpenseDto,
+      idempotencyKey,
+    );
   }
 
   @Get()
@@ -120,12 +139,12 @@ export class ExpensesController {
     return this.expensesService.updateExpense(
       +id,
       updateExpenseDto,
-      req.user?.id,
+      req.user?.userId,
     );
   }
 
   @Delete(':id')
   remove(@Param('id') id: string, @Req() req) {
-    return this.expensesService.removeExpense(+id, req.user?.id);
+    return this.expensesService.removeExpense(+id, req.user?.userId);
   }
 }

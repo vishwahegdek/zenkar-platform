@@ -29,7 +29,7 @@ export class ProductsController {
     description: 'The product has been successfully created.',
   })
   create(@Body() createProductDto: CreateProductDto, @Req() req: any) {
-    return this.productsService.create(createProductDto, req.user?.userId || req.user?.id);
+    return this.productsService.create(createProductDto, req.user?.userId);
   }
 
   @Get()
@@ -61,7 +61,7 @@ export class ProductsController {
   @ApiOperation({ summary: 'Update a product' })
   @ApiResponse({ status: 200, description: 'The updated product.' })
   update(@Param('id') id: string, @Body() updateProductDto: UpdateProductDto, @Req() req: any) {
-    return this.productsService.update(+id, updateProductDto, req.user?.userId || req.user?.id);
+    return this.productsService.update(+id, updateProductDto, req.user?.userId);
   }
 
   @Delete(':id')
@@ -104,6 +104,6 @@ export class ProductsController {
     },
     @Req() req: any,
   ) {
-    return this.productsService.updateEstimate(+id, body, req.user?.userId || req.user?.id);
+    return this.productsService.updateEstimate(+id, body, req.user?.userId);
   }
 }

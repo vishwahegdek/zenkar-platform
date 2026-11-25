@@ -2,6 +2,10 @@ import { Injectable, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { LedgerService } from '../ledger/ledger.service';
+import {
+  isUniqueViolationOn,
+  normalizeIdempotencyKey,
+} from '../common/idempotency';
 
 @Injectable()
 export class ExpensesService {
@@ -31,7 +35,7 @@ export class ExpensesService {
   // Expense creation will use recipientId.
 
   async createExpense(
-    userId: number,
+    userId: number | undefined,
     data: {
       amount: number;
       categoryId: number;
@@ -43,56 +47,82 @@ export class ExpensesService {
       date?: Date | string;
       paymentAccountId?: number;
     },
+    idempotencyKey?: string,
   ) {
-    let recipientId: number | null = data.recipientId || null;
-
-    // Resolve Recipient
-    if (data.recipientName) {
-      // Check if exists
-      let recipient = await this.prisma.recipient.findFirst({
-        where: {
-          name: { equals: data.recipientName, mode: 'insensitive' },
-        },
-      });
-
-      if (!recipient) {
-        // Create New Recipient
-        recipient = await this.prisma.recipient.create({
-          data: {
-            userId,
-            name: data.recipientName,
-            contactId: data.contactId || undefined, // Link if provided
-          },
-        });
-      }
-      recipientId = recipient.id;
+    // Duplicate protection: a retried / double-tapped save with the same key returns the
+    // expense the first request created. A same-instant race hits the unique index. [EXP-04]
+    const key = normalizeIdempotencyKey(idempotencyKey);
+    if (key) {
+      const existing = await this.findByIdempotencyKey(key);
+      if (existing) return existing;
     }
 
-    const expense = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.expense.create({
-        data: {
-          amount: data.amount,
-          categoryId: data.categoryId,
-          description: data.description,
-          recipientId: recipientId,
-          method: data.paymentMethod || 'CASH',
-          date: data.date ? new Date(data.date) : new Date(),
-          createdById: userId,
-        },
-        include: {
-          category: true,
-          recipient: {
-            include: { contact: true },
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const recipientId = await this.resolveRecipientId(tx, data, userId);
+        const created = await tx.expense.create({
+          data: {
+            amount: data.amount,
+            categoryId: data.categoryId,
+            description: data.description,
+            recipientId,
+            method: data.paymentMethod || 'CASH',
+            date: data.date ? new Date(data.date) : new Date(),
+            createdById: userId,
+            idempotencyKey: key,
           },
+          include: {
+            category: true,
+            recipient: {
+              include: { contact: true },
+            },
+          },
+        });
+
+        // Ledger entry in the same transaction [BE-12]
+        await this.writeExpenseLedger(tx, created, data.paymentAccountId);
+        return created;
+      });
+    } catch (err) {
+      if (key && isUniqueViolationOn(err, 'idempotency_key')) {
+        const existing = await this.findByIdempotencyKey(key);
+        if (existing) return existing;
+      }
+      throw err;
+    }
+  }
+
+  private findByIdempotencyKey(key: string) {
+    return this.prisma.expense.findUnique({
+      where: { idempotencyKey: key },
+      include: { category: true, recipient: { include: { contact: true } } },
+    });
+  }
+
+  /**
+   * A typed payee name becomes a Recipient (matched case-insensitively, created if new);
+   * otherwise use the given recipientId. Runs in the caller's transaction so a failed
+   * save doesn't leave a stray recipient behind.
+   */
+  private async resolveRecipientId(
+    tx: Prisma.TransactionClient,
+    data: { recipientName?: string; recipientId?: number | null; contactId?: number | null },
+    userId?: number,
+  ): Promise<number | null | undefined> {
+    if (!data.recipientName) return data.recipientId;
+    let recipient = await tx.recipient.findFirst({
+      where: { name: { equals: data.recipientName, mode: 'insensitive' } },
+    });
+    if (!recipient) {
+      recipient = await tx.recipient.create({
+        data: {
+          userId: userId || 1, // same fallback as before when there's no user context
+          name: data.recipientName,
+          contactId: data.contactId || undefined, // Link if provided
         },
       });
-
-      // Ledger entry in the same transaction [BE-12]
-      await this.writeExpenseLedger(tx, created, data.paymentAccountId);
-      return created;
-    });
-
-    return expense;
+    }
+    return recipient.id;
   }
 
   async findAllExpenses(params?: {
@@ -191,28 +221,6 @@ export class ExpensesService {
   }
 
   async updateExpense(id: number, data: any, userId?: number) {
-    let recipientId = data.recipientId;
-
-    // Resolve Recipient if name provided (similar to create)
-    if (data.recipientName) {
-      let recipient = await this.prisma.recipient.findFirst({
-        where: {
-          name: { equals: data.recipientName, mode: 'insensitive' },
-        },
-      });
-
-      if (!recipient) {
-        recipient = await this.prisma.recipient.create({
-          data: {
-            userId: userId || 1, // Fallback if no userId context (shouldn't happen in auth routes)
-            name: data.recipientName,
-            contactId: data.contactId || undefined,
-          },
-        });
-      }
-      recipientId = recipient.id;
-    }
-
     // Sanitize payload for Prisma
     const updateData: Prisma.ExpenseUpdateInput = {
       amount: data.amount,
@@ -222,7 +230,6 @@ export class ExpensesService {
       description: data.description,
       method: data.paymentMethod,
       date: data.date ? new Date(data.date) : undefined,
-      recipient: recipientId ? { connect: { id: recipientId } } : undefined,
       updatedBy: userId ? { connect: { id: userId } } : undefined,
     };
 
@@ -237,6 +244,9 @@ export class ExpensesService {
       const creditAccountId =
         data.paymentAccountId ??
         (await this.findExpensePaymentAccountId(id, tx));
+
+      const recipientId = await this.resolveRecipientId(tx, data, userId);
+      if (recipientId) updateData.recipient = { connect: { id: recipientId } };
 
       const result = await tx.expense.update({
         where: { id },

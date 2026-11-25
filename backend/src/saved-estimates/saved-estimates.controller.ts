@@ -7,7 +7,7 @@ export class SavedEstimatesController {
 
   @Post()
   create(@Body() createDto: any, @Req() req: any) {
-    const userId = req.user?.id;
+    const userId = req.user?.userId;
     return this.savedEstimatesService.create(createDto, userId);
   }
 
@@ -23,13 +23,13 @@ export class SavedEstimatesController {
 
   @Put(':id')
   update(@Param('id') id: string, @Body() updateDto: any, @Req() req: any) {
-    const userId = req.user?.id;
+    const userId = req.user?.userId;
     return this.savedEstimatesService.update(+id, updateDto, userId);
   }
 
   @Patch(':id')
   patch(@Param('id') id: string, @Body() updateDto: any, @Req() req: any) {
-    const userId = req.user?.id;
+    const userId = req.user?.userId;
     return this.savedEstimatesService.update(+id, updateDto, userId);
   }
 

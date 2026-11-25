@@ -72,7 +72,7 @@ describe('ProductsController', () => {
         'create',
       );
 
-      await controller.create(dto, { user: { id: 1 } });
+      await controller.create(dto, { user: { userId: 1 } });
 
       expect(createSpy).toHaveBeenCalledWith(dto, 1);
     });

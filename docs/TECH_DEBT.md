@@ -30,6 +30,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Stage system (ORD-06 `stage`, ORD-04 `allowedStatusChanges`) and the ORD-16 fix added, then **reverted at the owner's request** | Statuses stay as before; found ORD-16 remains open |
 | 2026-11-25 | Fixed MOB-09 (CEO tasks → `ceo-tasks/`) | Start of Step 3 (app foundation) |
 | 2026-11-25 | Fixed MOB-04, MOB-06, MOB-07; MOB-05 in progress | `mobile/` is now the Zenkar app: Expo Router + TypeScript, tabs scaffolded, expo-doctor 21/21 |
+| 2026-11-25 | Expenses inventory for the app · fixed EXP-03, EXP-04 · found EXP-02, ORD-19 | Second additive migration (`expenses.idempotency_key`) |
 | 2026-11-25 | Fixed MOB-02; MOB-08 partly | `packages/shared`: one estimation engine for web + Android, golden-tested |
 | 2026-11-25 | Zenkar app upgraded to **Expo SDK 58** (RN 0.88, React 19.3) at the owner's request | expo-doctor 20/20, tsc clean, Android bundle OK. `ceo-tasks/` still on SDK 57 |
 | 2026-11-25 | MOB-01 in progress: login, API client, offline cache | API client checked against a real backend: 9/9 |
@@ -90,6 +91,27 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Problem:** The expense row doesn't store its payment account (only the ledger credit entry does). Update used `paymentAccountId || CASH`, so any edit that didn't resend the account moved the expense to Cash. The web edit form didn't preload the account, so users had to remember and re-pick it.
 - **Fix:** Update keeps the existing ledger credit account unless a new one is sent; `GET /expenses/:id` now returns `paymentAccountId`; the web form preloads it.
 - **Check:** unit test `keeps the original payment account when an edit does not send one`.
+
+#### EXP-02 · Expense "method" is always CASH, so analytics by payment method is meaningless
+- **Status:** 🔴 Open · **Found:** 2026-11-25 · **Tag:** [API]
+- **Where:** `backend/src/expenses/expenses.service.ts` (`method: data.paymentMethod || 'CASH'`), `getExpenseAnalytics` `byPaymentMethod`
+- **Problem:** No client sends `paymentMethod`; the account an expense was paid from lives only on its ledger credit entry (EXP-01). Local copy of the data (2026-11-25): all 680 expenses have `method = 'CASH'`, so the analytics "by payment method" breakdown always shows 100% Cash.
+- **Fix:** Derive the breakdown from the ledger credit account (or store `payment_account_id` on the expense row and backfill from the ledger). The app shows the real account from `GET /expenses/:id` meanwhile.
+- **Check:** analytics `byPaymentMethod` matches the ledger credit accounts for the same period.
+
+#### EXP-03 · "Created by / edited by" never recorded on expenses (and saved estimates, suppliers)
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=EXP-03`) for new records; old rows stay NULL · **Found:** 2026-11-25 · **Tag:** [API]
+- **Where:** `expenses.controller.ts`, `saved-estimates.controller.ts`, `suppliers.controller.ts` (and a fallback in `products.controller.ts`)
+- **Problem:** The JWT strategy puts the user on `req.user.userId`, but these controllers read `req.user.id` (always undefined). Local data: 0 of 680 expenses have `created_by_id`. Nothing filtered on these ids, so fixing them changes no visible behaviour except attribution.
+- **Fix:** Read `req.user.userId` everywhere.
+- **Check:** `grep -rn "req.user?\?.id\b" backend/src --include=*.controller.ts` → nothing; unit test `passes the logged-in user (req.user.userId)`.
+
+#### EXP-04 · Retried / double-tapped expense saves create duplicates
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=EXP-04`) · **Found:** 2026-11-25 · **Tag:** [API]
+- **Where:** `POST /expenses`
+- **Problem:** Same as ORD-03: a phone on a weak signal retries, or the user taps Save twice, and two expenses (two ledger pairs) are written. Also the payee (Recipient) was created outside the save transaction, so a failed save could leave a stray payee.
+- **Fix:** Optional `Idempotency-Key` header (additive migration: nullable `expenses.idempotency_key` + unique index); helpers shared with orders in `backend/src/common/idempotency.ts`. Payee lookup/creation moved into the transaction (create and update). The web keeps working without sending a key.
+- **Check:** unit tests in `expenses.idempotency.spec.ts`; live check on the local DB: two simultaneous saves + one retry with the same key → one expense, one ledger pair.
 
 #### LAB-01 · Daily labour entries inside a settled period were skipped silently
 - **Status:** 🟡 API + web fixed 2026-11-25 (`git log --grep=LAB-01`); app must handle it · **Found:** 2026-11-25 · **Tag:** [API] + [App brief]
@@ -277,6 +299,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 | ORD-16 | [API] | An order can never reach delivery status **Ready**: in `calculateDeliveryStatusLogic` the "any item Ready/In production → In production" check returns before the "all items Ready → Ready" check (dead code), so the Ready chip only counts orders set directly in the DB | `backend/src/orders/orders.service.ts` | 🔴 Open. A fix was committed with the stage system and **reverted together with it** (17a1d68); can be re-applied on its own if wanted | unit test: all items Ready → `READY` |
 | ORD-17 | [Web-maint] | The order form's Status dropdown offers "In Production" and "Ready", which aren't order statuses (they're item/delivery statuses). The backend maps them to `undefined`, so choosing them is silently ignored | `frontend/src/pages/OrderForm.jsx` status `<select>` | 🔴 Open (found 2026-11-25 during the Orders inventory). App: offer only real order statuses | form offers only Enquired/Confirmed/Delivered/Closed/Cancelled |
 | ORD-18 | [API] | **Payment status is never updated.** `orders.payment_status` is set to UNPAID on create and nothing recalculates it (`calculatePaymentStatusLogic` is only referenced from commented-out code). On production (2026-11-25) all 1,264 orders are UNPAID, including 1,188 with payments; the web's details page shows that badge | `backend/src/orders/orders.service.ts` | ✅ Fixed 2026-11-25 with the owner's OK (`git log --grep=ORD-18`): `calculateOrderTotals` derives `paymentStatus` from the amounts on every order it serves (list, details, update), balance-based, so the web badge is right once deployed. The stored column is still stale but nothing reads it (could be dropped or backfilled later). The **app** derives the badge from the amounts instead (`derivePaymentStatus` in `mobile/src/features/orders/status.ts`: nothing owed → Paid, something paid → Part Paid). Suggested fix: compute `paymentStatus` in `calculateOrderTotals` (balance-based, so a written-off Closed order reads Paid), or recalc on every payment/discount/total change plus a one-off backfill | prod query: no order with payments ≥ total still UNPAID |
+| ORD-19 | [Web-maint] | Quick Sale saves the wrong day between 00:00 and 05:30 IST: it sends `orderDate: new Date().toISOString()` (UTC "now"), and the `date` column keeps the UTC day, i.e. yesterday. The app had the same bug (and New order saved every chosen date a day early by sending local midnight); fixed in the app 2026-11-25 (`8ee0cb6`, `mobile/src/lib/dates.ts`) | `frontend/src/pages/QuickSale.jsx` ~L213 | 🔴 Open on web | a quick sale at 01:00 IST shows today's date |
 | ORD-14 | [App brief] | Mobile list cards are clickable `<div>`s (not keyboard accessible, no focus state) | `OrdersList.jsx` mobile view | 🔴 Open | App rows are proper pressables with accessibility labels |
 
 #### MOB-10 · Write contacts to the phone's contact book when a customer is created
