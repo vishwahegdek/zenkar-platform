@@ -338,6 +338,93 @@ describe('OrdersService', () => {
     });
   });
 
+  describe('idempotent create [ORD-03]', () => {
+    const dto = { customerId: 1, items: [] } as any;
+
+    it('returns the existing order for a repeated key without creating anything', async () => {
+      const existing = { id: 50, idempotencyKey: 'k-1', payments: [] };
+      mockPrismaService.order.findUnique.mockResolvedValueOnce(existing);
+
+      const res = await service.createIdempotent(dto, 1, ' k-1 ');
+
+      expect(res).toBe(existing);
+      expect(mockPrismaService.order.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { idempotencyKey: 'k-1' } }),
+      );
+      expect(mockPrismaService.$transaction).not.toHaveBeenCalled();
+      expect(mockAuditService.log).not.toHaveBeenCalled();
+    });
+
+    it('stores the key on a new order', async () => {
+      const created = { id: 51, payments: [] };
+      mockPrismaService.order.findUnique
+        .mockResolvedValueOnce(null) // key not seen yet
+        .mockResolvedValue(created); // re-fetch inside the transaction
+      mockPrismaService.order.create.mockResolvedValue(created);
+
+      await service.createIdempotent(dto, 1, 'k-2');
+
+      expect(mockPrismaService.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ idempotencyKey: 'k-2' }),
+        }),
+      );
+    });
+
+    it('without a key behaves exactly as before (no lookup, key stored as null)', async () => {
+      const created = { id: 52, payments: [] };
+      mockPrismaService.order.create.mockResolvedValue(created);
+      mockPrismaService.order.findUnique.mockResolvedValue(created);
+
+      await service.createIdempotent(dto, 1, undefined);
+
+      expect(mockPrismaService.order.findUnique).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { idempotencyKey: expect.anything() },
+        }),
+      );
+      expect(mockPrismaService.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ idempotencyKey: null }),
+        }),
+      );
+    });
+
+    it('returns the first order when a same-instant duplicate hits the unique index', async () => {
+      const { Prisma } = jest.requireActual('@prisma/client');
+      const first = { id: 53, idempotencyKey: 'k-3' };
+      mockPrismaService.order.findUnique
+        .mockResolvedValueOnce(null) // check passes (race)
+        .mockResolvedValueOnce(first); // lookup after the unique violation
+      mockPrismaService.$transaction.mockRejectedValueOnce(
+        new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+          code: 'P2002',
+          clientVersion: 'test',
+          meta: { target: ['idempotency_key'] },
+        }),
+      );
+
+      expect(await service.createIdempotent(dto, 1, 'k-3')).toBe(first);
+    });
+
+    it('does not swallow other errors', async () => {
+      mockPrismaService.order.findUnique.mockResolvedValueOnce(null);
+      mockPrismaService.$transaction.mockRejectedValueOnce(
+        new Error('db down'),
+      );
+
+      await expect(service.createIdempotent(dto, 1, 'k-4')).rejects.toThrow(
+        'db down',
+      );
+    });
+
+    it('rejects an absurdly long key', async () => {
+      await expect(
+        service.createIdempotent(dto, 1, 'x'.repeat(201)),
+      ).rejects.toThrow('at most 200 characters');
+    });
+  });
+
   describe('findOne', () => {
     it('should return a single order', async () => {
       const order = {

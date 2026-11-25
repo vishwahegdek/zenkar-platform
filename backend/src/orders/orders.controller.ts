@@ -8,11 +8,13 @@ import {
   Delete,
   Query,
   Req,
+  Headers,
 } from '@nestjs/common';
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
 import {
+  ApiHeader,
   ApiQuery,
   ApiTags,
   ApiOperation,
@@ -44,8 +46,22 @@ export class OrdersController {
     status: 201,
     description: 'The order has been successfully created.',
   })
-  create(@Body() createOrderDto: CreateOrderDto, @Req() req) {
-    return this.ordersService.create(createOrderDto, req.user?.userId);
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: false,
+    description:
+      'Client-generated unique key (e.g. a UUID per order form). Repeating a request with the same key returns the order created by the first one instead of creating a duplicate.',
+  })
+  create(
+    @Body() createOrderDto: CreateOrderDto,
+    @Req() req,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.ordersService.createIdempotent(
+      createOrderDto,
+      req.user?.userId,
+      idempotencyKey,
+    );
   }
 
   @Get()

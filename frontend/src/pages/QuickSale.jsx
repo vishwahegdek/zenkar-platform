@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { newIdempotencyKey } from '../utils/idempotency';
 import { useNavigate } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'react-hot-toast';
@@ -16,6 +17,8 @@ export default function QuickSale() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [isSaving, setIsSaving] = useState(false);
+  // One key per sale: a double-tap or retry can't create a second order [ORD-03]
+  const idempotencyKeyRef = useRef(newIdempotencyKey());
 
   // Default to Walk-In, but allow changing
   // We don't have the ID yet, backend will handle "Walk-In" creation if name matches or we can just send name
@@ -226,7 +229,9 @@ export default function QuickSale() {
         };
 
         console.log("Starting Quick Sale Save...", payload);
-        const result = await api.post('/orders', payload);
+        const result = await api.post('/orders', payload, {
+                headers: { 'Idempotency-Key': idempotencyKeyRef.current },
+            });
         console.log("API Success:", result);
         
         toast.success('Quick Sale Completed!');

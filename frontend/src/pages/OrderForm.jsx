@@ -14,6 +14,7 @@ import { format } from 'date-fns';
 import PaymentMethodSelector from '../components/PaymentMethodSelector';
 import { toast } from 'react-hot-toast';
 import { isDoorFrameProduct, isEstimateCategoryOrProduct } from '../utils/productEstimateHelpers';
+import { newIdempotencyKey } from '../utils/idempotency';
 
 export default function OrderForm() {
   const { id: paramId } = useParams();
@@ -34,6 +35,10 @@ export default function OrderForm() {
 
   // Product Modal State
   const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+  // One key per form: a double-tap or retry can't create a second order [ORD-03]
+  const idempotencyKeyRef = useRef(newIdempotencyKey());
+  const savingRef = useRef(false);
+  const [isSaving, setIsSaving] = useState(false);
   const activeProductRowIndexRef = useRef(null);
   const [tempProductName, setTempProductName] = useState('');
   const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false);
@@ -229,12 +234,17 @@ export default function OrderForm() {
         }))
     };
 
+    if (savingRef.current) return; // already saving [ORD-03]
+    savingRef.current = true;
+    setIsSaving(true);
     try {
       let result;
       if (isEdit) {
          result = await api.patch(`/orders/${activeId}`, payload);
       } else {
-         result = await api.post('/orders', payload);
+         result = await api.post('/orders', payload, {
+          headers: { 'Idempotency-Key': idempotencyKeyRef.current },
+        });
       }
       queryClient.invalidateQueries(['orders']);
       toast.success(isEdit ? 'Order Updated!' : 'Order Created!');
@@ -245,6 +255,9 @@ export default function OrderForm() {
     } catch (err) {
        toast.error('Failed to save order: ' + err.message);
        console.error(err);
+    } finally {
+       savingRef.current = false;
+       setIsSaving(false);
     }
   };
 
@@ -391,9 +404,10 @@ export default function OrderForm() {
         <button 
           type="button" 
           onClick={() => saveOrder(formData)}
+          disabled={isSaving}
           className="bg-primary text-white px-6 py-2 rounded-full font-medium hover:bg-blue-700 shadow-sm disabled:opacity-50"
         >
-          Save Order
+          {isSaving ? 'Saving…' : 'Save Order'}
         </button>
       </div>
 
@@ -693,6 +707,7 @@ export default function OrderForm() {
         {/* Mobile FAB for Save Order */}
          <button 
             onClick={() => saveOrder(formData)}
+            disabled={isSaving}
             className="md:hidden fixed bottom-6 right-6 bg-primary text-white w-14 h-14 rounded-full flex items-center justify-center shadow-lg hover:bg-blue-700 z-50 text-2xl disabled:opacity-50"
          >
             ✓

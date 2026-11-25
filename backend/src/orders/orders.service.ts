@@ -67,7 +67,20 @@ export class OrdersService implements OnModuleInit {
 
   // Migration function removed as advanceAmount column is deleted
 
-  async create(createOrderDto: CreateOrderDto, userId?: number) {
+  async create(
+    createOrderDto: CreateOrderDto,
+    userId?: number,
+    idempotencyKey?: string,
+  ) {
+    // Duplicate protection: a retried / double-tapped create with the same key returns the
+    // order the first request created, before any side effects (customer creation etc.).
+    // A same-instant race is caught by the unique index; see createIdempotent(). [ORD-03]
+    const key = normalizeIdempotencyKey(idempotencyKey);
+    if (key) {
+      const existing = await this.findByIdempotencyKey(key);
+      if (existing) return existing;
+    }
+
     const {
       items,
       customerId,
@@ -208,6 +221,7 @@ export class OrdersService implements OnModuleInit {
       const order = await tx.order.create({
         data: {
           ...orderData, // contains notes, totalAmount
+          idempotencyKey: key,
           createdBy: userId ? { connect: { id: userId } } : undefined,
           customer: { connect: { id: finalCustomerId } },
           isQuickSale: isQuickSale || false,
@@ -297,6 +311,36 @@ export class OrdersService implements OnModuleInit {
     }
 
     return result;
+  }
+
+  /**
+   * create() plus the race case: if two requests with the same key both pass the
+   * "already exists?" check, the unique index rejects the second insert (rolling back its
+   * whole transaction) and we return the first request's order instead. [ORD-03]
+   */
+  async createIdempotent(
+    createOrderDto: CreateOrderDto,
+    userId?: number,
+    idempotencyKey?: string,
+  ) {
+    try {
+      return await this.create(createOrderDto, userId, idempotencyKey);
+    } catch (err) {
+      const key = normalizeIdempotencyKey(idempotencyKey);
+      if (key && isUniqueViolationOn(err, 'idempotency_key')) {
+        const existing = await this.findByIdempotencyKey(key);
+        if (existing) return existing;
+      }
+      throw err;
+    }
+  }
+
+  /** The order a previous create with this idempotency key produced (same shape create() returns). */
+  private findByIdempotencyKey(key: string) {
+    return this.prisma.order.findUnique({
+      where: { idempotencyKey: key },
+      include: { items: true, customer: true, payments: true },
+    });
   }
 
   /** Revenue is on the books once an order is confirmed (and stays there through delivery/closing). */
@@ -1300,4 +1344,25 @@ export class OrdersService implements OnModuleInit {
 
     return updatedItem;
   }
+}
+
+/** Trim; treat empty as absent; reject absurd values. [ORD-03] */
+function normalizeIdempotencyKey(raw?: string): string | null {
+  const key = raw?.trim();
+  if (!key) return null;
+  if (key.length > 200) {
+    throw new BadRequestException(
+      'Idempotency-Key must be at most 200 characters',
+    );
+  }
+  return key;
+}
+
+function isUniqueViolationOn(err: unknown, column: string): boolean {
+  if (!(err instanceof Prisma.PrismaClientKnownRequestError)) return false;
+  if (err.code !== 'P2002') return false;
+  const target = (err.meta as { target?: string | string[] } | undefined)
+    ?.target;
+  const fields = Array.isArray(target) ? target : [String(target ?? '')];
+  return fields.some((f) => f.includes(column) || f.includes('idempotencyKey'));
 }
