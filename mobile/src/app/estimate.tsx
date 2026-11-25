@@ -7,7 +7,8 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { Sheet } from '@/components/ui/Sheet';
 import { useSavedEstimates, useWoodTypes } from '@/features/estimates/api';
 import { ENGINE_VERSION, estimate, estimateBadge, newDoorFrame, newGeneric } from '@/features/estimates/engine';
-import { CarvingSection, DoorFrameSection, LabourSection, PiecesSection } from '@/features/estimates/sections';
+import { DoorFrameEstimate } from '@/features/estimates/doorFrame';
+import { CarvingSection, LabourSection, PiecesSection } from '@/features/estimates/sections';
 import { endEstimateSession, getEstimateSession } from '@/features/estimates/session';
 import type { EstimateData, SavedEstimate, Template } from '@/features/estimates/types';
 import { CostRow, Section, Segmented, s as ui } from '@/features/estimates/ui';
@@ -20,7 +21,7 @@ const templateOf = (d: EstimateData | null | undefined): Template => (d?.activeT
 const fresh = (t: Template, woodId: string) => (t === 'door_frame' ? newDoorFrame(woodId) : newGeneric(woodId));
 
 /**
- * Estimate for one order line: Smart Door Frame or the generic estimator (wood pieces, carving,
+ * Estimate for one order line: Door Frame (the web's Detailed Estimate layout) or the generic estimator (wood pieces, carving,
  * labour & consumables), priced by the shared engine with the server's wood prices. Opened via
  * openEstimate() from an order line; "Use for this item" hands the result back.
  */
@@ -152,7 +153,7 @@ export default function EstimateScreen() {
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 120 + insets.bottom + keyboard }]} keyboardShouldPersistTaps="handled">
           <Segmented
             options={[
-              { key: 'door_frame', label: 'Smart Door Frame' },
+              { key: 'door_frame', label: 'Door Frame' },
               { key: 'custom', label: 'Generic' },
             ]}
             value={active}
@@ -167,36 +168,42 @@ export default function EstimateScreen() {
             <Text style={styles.savedLinkText}>Start from a saved estimate</Text>
           </Pressable>
 
-          <Section title="Wood" right={wood ? <Text style={ui.small}>{formatINR(wood.price)} / CFT</Text> : undefined}>
-            <View style={styles.woods} accessibilityRole="radiogroup">
-              {woodList.map((w) => {
-                const on = w.id === data.selectedWoodId;
-                return (
-                  <Pressable key={w.id} onPress={() => set({ selectedWoodId: w.id })} style={[styles.wood, on && styles.woodOn]} accessibilityRole="radio" accessibilityState={{ checked: on }}>
-                    <Text style={[styles.woodName, on && styles.woodNameOn]}>{w.name}</Text>
-                    <Text style={[styles.woodPrice, on && styles.woodNameOn]}>{formatINR(w.price)}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-            {!wood && data.selectedWoodId ? <Text style={styles.error}>This estimate's wood isn't in the price list any more. Choose one.</Text> : null}
-          </Section>
+          {active === 'door_frame' ? (
+            <DoorFrameEstimate data={data} set={set} result={result} woods={woodList} />
+          ) : (
+            <>
+            <Section title="Wood" right={wood ? <Text style={ui.small}>{formatINR(wood.price)} / CFT</Text> : undefined}>
+              <View style={styles.woods} accessibilityRole="radiogroup">
+                {woodList.map((w) => {
+                  const on = w.id === data.selectedWoodId;
+                  return (
+                    <Pressable key={w.id} onPress={() => set({ selectedWoodId: w.id })} style={[styles.wood, on && styles.woodOn]} accessibilityRole="radio" accessibilityState={{ checked: on }}>
+                      <Text style={[styles.woodName, on && styles.woodNameOn]}>{w.name}</Text>
+                      <Text style={[styles.woodPrice, on && styles.woodNameOn]}>{formatINR(w.price)}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              {!wood && data.selectedWoodId ? <Text style={styles.error}>This estimate's wood isn't in the price list any more. Choose one.</Text> : null}
+            </Section>
 
-          {active === 'door_frame' ? <DoorFrameSection data={data} set={set} result={result} /> : <PiecesSection data={data} set={set} />}
-          <CarvingSection data={data} set={set} result={result} />
-          <LabourSection data={data} set={set} />
+            <PiecesSection data={data} set={set} />
+            <CarvingSection data={data} set={set} result={result} />
+            <LabourSection data={data} set={set} />
 
-          <Section title="Cost">
-            <CostRow label={`Wood · ${result.totalVolumeCft.toFixed(2)} CFT${wood ? ` × ${formatINR(wood.price)}` : ''}`} value={formatINR(Math.round(result.totalWoodCost))} />
-            {result.totalCarvingCost > 0 && <CostRow label={`Carving · ${Math.round(result.totalCarvingArea)} sq in`} value={formatINR(Math.round(result.totalCarvingCost))} />}
-            <CostRow label="Fitting labour" value={formatINR(Math.round(result.fittingLabour))} />
-            {result.finishingLabour > 0 && <CostRow label="Finishing labour (30% of carving)" value={formatINR(Math.round(result.finishingLabour))} />}
-            {result.customLumpsumTotal > 0 && <CostRow label="Other labour & consumables" value={formatINR(Math.round(result.customLumpsumTotal))} />}
-            <CostRow label="Margin" value={formatINR(Math.round(result.profitMargin))} />
-            <View style={styles.divider} />
-            <CostRow label="Estimated cost" value={formatINR(estimated)} strong />
-            {result.inventoryError ? <Text style={styles.error}>{result.inventoryError}</Text> : null}
-          </Section>
+            <Section title="Cost">
+              <CostRow label={`Wood · ${result.totalVolumeCft.toFixed(2)} CFT${wood ? ` × ${formatINR(wood.price)}` : ''}`} value={formatINR(Math.round(result.totalWoodCost))} />
+              {result.totalCarvingCost > 0 && <CostRow label={`Carving · ${Math.round(result.totalCarvingArea)} sq in`} value={formatINR(Math.round(result.totalCarvingCost))} />}
+              <CostRow label="Fitting labour" value={formatINR(Math.round(result.fittingLabour))} />
+              {result.finishingLabour > 0 && <CostRow label="Finishing labour (30% of carving)" value={formatINR(Math.round(result.finishingLabour))} />}
+              {result.customLumpsumTotal > 0 && <CostRow label="Other labour & consumables" value={formatINR(Math.round(result.customLumpsumTotal))} />}
+              <CostRow label="Margin" value={formatINR(Math.round(result.profitMargin))} />
+              <View style={styles.divider} />
+              <CostRow label="Estimated cost" value={formatINR(estimated)} strong />
+              {result.inventoryError ? <Text style={styles.error}>{result.inventoryError}</Text> : null}
+            </Section>
+            </>
+          )}
 
           <Section title="Quote to customer">
             <View style={styles.quoteBox}>
@@ -237,10 +244,17 @@ export default function EstimateScreen() {
 
         <View style={[styles.bottomBar, { bottom: keyboard, paddingBottom: keyboard > 0 ? 12 : 12 + insets.bottom }]}>
           <View style={{ flex: 1 }}>
-            <Text style={styles.muted} numberOfLines={1}>
-              {blocker ?? `Estimated ${formatINR(estimated)}`}
-            </Text>
-            <Text style={styles.total}>Quote {formatINR(blocker ? 0 : finalQuote)}</Text>
+            {blocker ? (
+              <Text style={styles.blocker} numberOfLines={2}>
+                {blocker}
+              </Text>
+            ) : (
+              <>
+                <Text style={styles.totalLabel}>Total estimate</Text>
+                <Text style={styles.total}>{formatINR(estimated)}</Text>
+                {finalQuote !== estimated && <Text style={styles.muted}>Quote {formatINR(finalQuote)}</Text>}
+              </>
+            )}
           </View>
           <Pressable
             onPress={() => void apply()}
@@ -311,7 +325,9 @@ const styles = StyleSheet.create({
   removeBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, height: 48, borderRadius: 12, borderWidth: 1, borderColor: '#fecaca' },
   removeText: { color: colors.danger, fontSize: 15, fontWeight: '500' },
   bottomBar: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 16, paddingTop: 12, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
-  total: { fontSize: 18, fontWeight: '700', color: colors.text },
+  totalLabel: { fontSize: 10, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', color: colors.textMuted },
+  total: { fontSize: 20, fontWeight: '900', color: colors.text },
+  blocker: { fontSize: 13, color: '#b91c1c' },
   apply: { height: 52, paddingHorizontal: 20, borderRadius: 12, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', minWidth: 160 },
   applyText: { color: '#fff', fontSize: 16, fontWeight: '500' },
   empty: { color: colors.textMuted, fontSize: 14, textAlign: 'center', paddingVertical: 16 },

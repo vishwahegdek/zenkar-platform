@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { SERVER_KEY } from '@/lib/config';
 import { fromYmd, ymd, ymdToApi } from '@/lib/dates';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
@@ -17,7 +18,7 @@ import { formatINR, formatShortDate } from '@/lib/format';
 import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { colors } from '@/theme/colors';
 
-const DRAFT_KEY = 'zenkar.draft.newOrder';
+const DRAFT_KEY = `zenkar.draft.newOrder.${SERVER_KEY}`; // a draft holds this server's customer/product ids
 
 type Draft = {
   idempotencyKey: string;

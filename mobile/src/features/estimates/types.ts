@@ -67,7 +67,8 @@ export type EstimateResult = {
   totalWoodCost: number;
   totalCarvingArea: number;
   totalCarvingCost: number;
-  innerDimensions: { innerWidthInches?: number; innerHeightInches?: number } | null;
+  /** Door frame opening in inches (w × h). */
+  innerDimensions: { w: number; h: number } | null;
   computedCarvingBlocks: { name: string; l: number; w: number; area: number }[];
   fittingLabour: number;
   finishingLabour: number;

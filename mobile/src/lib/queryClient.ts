@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { SERVER_KEY } from './config';
 import NetInfo from '@react-native-community/netinfo';
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { QueryClient, onlineManager } from '@tanstack/react-query';
@@ -21,7 +22,7 @@ export const queryClient = new QueryClient({
 /** Cached query data survives app restarts, so screens open instantly and work offline. */
 export const queryPersister = createAsyncStoragePersister({
   storage: AsyncStorage,
-  key: 'zenkar.query-cache',
+  key: `zenkar.query-cache.${SERVER_KEY}`, // per server: never show one server's data on another
 });
 
 export const PERSIST_MAX_AGE = 7 * DAY;

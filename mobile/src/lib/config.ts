@@ -24,3 +24,9 @@ function pickApiUrl(): string {
 
 export const API_URL = pickApiUrl().replace(/\/+$/, '');
 
+/**
+ * Short id of the server ("order.zenkar.in"). Anything stored on the phone that belongs to one
+ * server (login, cached data, drafts) is keyed by it, so a phone that switches server (e.g. a
+ * production APK installed over a staging one) starts clean instead of mixing data.
+ */
+export const SERVER_KEY = API_URL.replace(/^https?:\/\//, '').split('/')[0].replace(/[^A-Za-z0-9._-]/g, '_');

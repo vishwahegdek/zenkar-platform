@@ -10,104 +10,6 @@ type Props = { data: EstimateData; set: (patch: Partial<EstimateData>) => void }
 
 const fmt = (n: number, digits = 2) => (Number.isFinite(n) ? n.toFixed(digits).replace(/\.?0+$/, '') : '0');
 
-/** Smart Door Frame: a few choices produce the whole cut list (same options as the web). */
-export function DoorFrameSection({ data, set, result }: Props & { result: EstimateResult }) {
-  const toggleBorder = (hasBorder: boolean) =>
-    // Same rule as the web's Wood Estimator: a border frame means more fitting work and carving
-    set(hasBorder ? { hasBorder, fittingLabour: '2000', hasCarving: true } : { hasBorder, fittingLabour: '1200' });
-
-  return (
-    <>
-      <Section title="Frame size (outer)">
-        <View style={st.row}>
-          <NumField label="Width" value={data.dfWidth} onChange={(dfWidth) => set({ dfWidth })} unit={data.dfWidthUnit ?? 'ft'} onUnit={(dfWidthUnit) => set({ dfWidthUnit })} />
-          <Text style={st.times}>×</Text>
-          <NumField label="Height" value={data.dfHeight} onChange={(dfHeight) => set({ dfHeight })} unit={data.dfHeightUnit ?? 'ft'} onUnit={(dfHeightUnit) => set({ dfHeightUnit })} />
-        </View>
-        {result.innerDimensions?.innerWidthInches ? (
-          <Text style={ui.small}>
-            Inner opening ≈ {fmt(result.innerDimensions.innerWidthInches, 1)}″ × {fmt(result.innerDimensions.innerHeightInches ?? 0, 1)}″
-          </Text>
-        ) : null}
-        <Segmented
-          label="Frame thickness (W × T, inches)"
-          options={[
-            { key: '5x3', label: '5 × 3' },
-            { key: '6x4', label: '6 × 4' },
-            { key: 'custom', label: 'Custom' },
-          ]}
-          value={data.dfThicknessOption}
-          onChange={(dfThicknessOption) => set({ dfThicknessOption })}
-        />
-        {data.dfThicknessOption === 'custom' && (
-          <View style={st.row}>
-            <NumField label="Width" value={data.dfCustomW} onChange={(dfCustomW) => set({ dfCustomW })} unit={data.dfCustomWUnit ?? 'in'} onUnit={(dfCustomWUnit) => set({ dfCustomWUnit })} />
-            <Text style={st.times}>×</Text>
-            <NumField label="Thickness" value={data.dfCustomT} onChange={(dfCustomT) => set({ dfCustomT })} unit={data.dfCustomTUnit ?? 'in'} onUnit={(dfCustomTUnit) => set({ dfCustomTUnit })} />
-          </View>
-        )}
-        <Segmented
-          label="Pieces"
-          options={[
-            { key: 'four', label: '4-piece (with sill)' },
-            { key: 'three', label: '3-piece (no sill)' },
-          ]}
-          value={data.excludeBottomPiece ? 'three' : 'four'}
-          onChange={(k) => set({ excludeBottomPiece: k === 'three' })}
-        />
-      </Section>
-
-      <Section title="Border frame">
-        <SwitchRow label="Border frame" hint="Turning it on sets fitting labour to ₹2,000 and adds carving" value={!!data.hasBorder} onChange={toggleBorder} />
-        {data.hasBorder && (
-          <>
-            <Segmented
-              label="Border thickness (W × T, inches)"
-              options={[
-                { key: '4x1.5', label: '4 × 1.5' },
-                { key: '3x1.5', label: '3 × 1.5' },
-                { key: 'custom', label: 'Custom' },
-              ]}
-              value={data.borderThicknessOption}
-              onChange={(borderThicknessOption) => set({ borderThicknessOption })}
-            />
-            {data.borderThicknessOption === 'custom' && (
-              <View style={st.row}>
-                <NumField label="Width" value={data.borderCustomW} onChange={(borderCustomW) => set({ borderCustomW })} unit={data.borderCustomWUnit ?? 'in'} onUnit={(borderCustomWUnit) => set({ borderCustomWUnit })} />
-                <Text style={st.times}>×</Text>
-                <NumField label="Thickness" value={data.borderCustomT} onChange={(borderCustomT) => set({ borderCustomT })} unit={data.borderCustomTUnit ?? 'in'} onUnit={(borderCustomTUnit) => set({ borderCustomTUnit })} />
-              </View>
-            )}
-            <SwitchRow label="Arch on top" value={!!data.hasArch} onChange={(hasArch) => set({ hasArch })} />
-            {data.hasArch && (
-              <View style={st.row}>
-                <NumField label="Arch height" value={data.archHeight} onChange={(archHeight) => set({ archHeight })} unit={data.archHeightUnit ?? 'ft'} onUnit={(archHeightUnit) => set({ archHeightUnit })} />
-                <View style={{ flex: 1 }} />
-              </View>
-            )}
-          </>
-        )}
-      </Section>
-
-      {result.computedBlocks.length > 0 && (
-        <Section title={`Cut list · ${result.computedBlocks.length} pieces`}>
-          {result.computedBlocks.map((b) => (
-            <View key={b.id} style={st.cutRow}>
-              <Text style={st.cutName}>{b.name}</Text>
-              <Text style={st.cutDims}>
-                {fmt(Number(b.l))}
-                {b.lu} × {fmt(Number(b.w))}
-                {b.wu} × {fmt(Number(b.t))}
-                {b.tu}
-              </Text>
-            </View>
-          ))}
-        </Section>
-      )}
-    </>
-  );
-}
-
 /** Generic estimator: any list of wood pieces (L × W × T × pieces). */
 export function PiecesSection({ data, set }: Props) {
   const blocks = data.blocks ?? [];
@@ -149,7 +51,7 @@ const cft = (b: Block) => {
   return f(b.l, b.lu) * f(b.w, b.wu) * f(b.t, b.tu) * pcs;
 };
 
-/** Carving: door frame = which face is carved; generic = list of carved areas. Rate per sq in. */
+/** Carving for the generic estimator: list of carved areas, rate per sq in. */
 export function CarvingSection({ data, set, result }: Props & { result: EstimateResult }) {
   const doorFrame = data.activeTemplate === 'door_frame';
   const areas = data.carvings ?? [];

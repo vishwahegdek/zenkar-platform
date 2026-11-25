@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { SERVER_KEY } from '@/lib/config';
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -12,7 +13,7 @@ import { ApiError } from '@/lib/api';
 import { ymd } from '@/lib/dates';
 import { colors } from '@/theme/colors';
 
-const DRAFT_KEY = 'zenkar.draft.newExpense';
+const DRAFT_KEY = `zenkar.draft.newExpense.${SERVER_KEY}`; // a draft holds this server's category/payee ids
 
 type Draft = ExpenseFormValues & { idempotencyKey: string };
 
