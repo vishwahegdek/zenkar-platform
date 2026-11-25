@@ -20,6 +20,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Review #2: Android app (`mobile/`) | Items `MOB-*` |
 | 2026-11-25 | Review #3: Orders UI/UX (web) | Items `ORD-*`. Decision: Android-first; web in maintenance mode (see `docs/ANDROID_ROADMAP.md`) |
 | 2026-11-25 | Fixed BE-01, BE-02, BE-03, ORD-15 · found BE-11, BE-12 | Step 2 (backend readiness) of `docs/ANDROID_ROADMAP.md` |
+| 2026-11-25 | Decision: contacts written on the phone, not via server-side Google sync | Items BE-13 [API], MOB-10 [App brief] |
 
 ---
 
@@ -62,6 +63,13 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Where:** `backend/src/expenses/expenses.service.ts`, `backend/src/labour/labour.service.ts`, `backend/src/purchases/purchases.service.ts`
 - **Fix:** Same pattern as BE-01: pass `tx` into `LedgerService` methods (already supported).
 - **Check:** every `ledgerService.recordDoubleEntry(` / `deleteEntriesForSource(` call in those files passes a `tx` argument.
+
+#### BE-13 · Remove server-side Google Contacts sync; customer creation must not depend on it
+- **Status:** 🔴 Open · **Found:** 2026-11-25 · **Tag:** [API] · *(decision: contacts are written on the phone instead, see MOB-10)*
+- **Where:** `backend/src/customers/customers.service.ts` (throws `GOOGLE_SYNC_REQUIRED` / 424 at ~L74 on create and ~L260 on the "upgrade local customer" path), `backend/src/contacts/contacts-sync.service.ts`, `backend/src/auth/google.strategy.ts` + `google.guard.ts`, deps `googleapis`, `passport-google-oauth20`, `@types/passport-google-oauth20`; `skipGoogleSync` flags in DTOs, `orders.service.ts`, `frontend/src/pages/CustomerForm.jsx`, `QuickSale.jsx`
+- **Problem:** Creating a customer with a phone number fails with `GOOGLE_SYNC_REQUIRED` unless the user linked Google or `skipGoogleSync` is set. The web handles it by catching the error, showing a confirm dialog and retrying with `skipGoogleSync: true`. The Android app shouldn't need to know about this flag.
+- **Fix:** Creating a customer just saves the record (plus the Contact row for dedupe by formatted phone). Delete the Google sync code, the OAuth strategy and the dependencies; drop `skipGoogleSync` from DTOs and web callers. Check the `googleRefreshToken` user column before dropping it in a migration.
+- **Check:** `grep -rn "GOOGLE_SYNC_REQUIRED\|skipGoogleSync\|googleapis" backend/src frontend/src backend/package.json` → nothing.
 
 ### P2: Security
 
@@ -208,3 +216,13 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 | ORD-13 | [Web-maint] | Leftover dev chatter comments ("The tool call before this one SUCCEEDED…") and `console.log("Printing...")` | `OrderDetails.jsx` ~L25–29, ~L143 | 🔴 Open | `grep -n "tool call\|Printing\.\.\." frontend/src/pages/OrderDetails.jsx` → nothing |
 | ORD-15 | [API] | Closing an order from the list never wrote off the balance: `update()` compared `status === 'closed'` but the list sends `'CLOSED'`, although the confirm dialog promises the write-off | `backend/src/orders/orders.service.ts` `update()` | ✅ Fixed 2026-11-25 (`git log --grep=ORD-15`). Case-insensitive check | unit test `writes off the remaining balance as discount when status is CLOSED` |
 | ORD-14 | [App brief] | Mobile list cards are clickable `<div>`s (not keyboard accessible, no focus state) | `OrdersList.jsx` mobile view | 🔴 Open | App rows are proper pressables with accessibility labels |
+
+#### MOB-10 · Write contacts to the phone's contact book when a customer is created
+- **Status:** 🔴 Open · **Found:** 2026-11-25 · **Tag:** [App brief] · *(replaces server-side Google sync, BE-13)*
+- **What:** When a customer is created in the app, save them to the phone's contacts (the same approach WhatsApp, Truecaller and dialer apps take).
+- **Requirements:**
+  - Use `expo-contacts`. Verify the SDK 57 API in the versioned Expo docs first (per `mobile/AGENTS.md`). Ask for the contacts permission at the moment it's needed, with an explanation.
+  - **Duplicate check:** look up the formatted phone number in the contact book before writing (same matching rule as the backend).
+  - **Account matters:** the contact must land in the phone's **Google account** so Android's own sync uploads it to Google Contacts. A device-only account never reaches the cloud. Safe default: open the native "add contact" form pre-filled (it saves to the default account and the user sees it). Only switch to a silent write after confirming which account it targets.
+  - Creating the customer must never fail or block because of the contact write (permission denied, or contact already present).
+- **Check:** On a test phone, creating a customer adds them once to the Google-account contacts and they appear in contacts.google.com after sync; creating the same phone number again adds no duplicate.
