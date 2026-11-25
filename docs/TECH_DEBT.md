@@ -32,6 +32,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Fixed MOB-04, MOB-06, MOB-07; MOB-05 in progress | `mobile/` is now the Zenkar app: Expo Router + TypeScript, tabs scaffolded, expo-doctor 21/21 |
 | 2026-11-25 | Fixed MOB-02; MOB-08 partly | `packages/shared`: one estimation engine for web + Android, golden-tested |
 | 2026-11-25 | Zenkar app upgraded to **Expo SDK 58** (RN 0.88, React 19.3) at the owner's request | expo-doctor 20/20, tsc clean, Android bundle OK. `ceo-tasks/` still on SDK 57 |
+| 2026-11-25 | MOB-01 in progress: login, API client, offline cache | API client checked against a real backend: 9/9 |
 
 ---
 
@@ -179,7 +180,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 **What's right (keep these):** current SDK; sensible EAS profiles (`preview` → APK, `production` → AAB); no committed `android/`/`ios/` (CNG), keystores gitignored; proper adaptive + monochrome icons; offline-first with safe fallbacks; versioned estimation engine (`ESTIMATION_ENGINE_VERSION`); WhatsApp-formatted share.
 
 #### MOB-01 · App never talks to the backend
-- **Status:** 🔴 Open · **Found:** 2026-11-25 · *(Architectural decision needed: should the app become a backend client with login, synced estimates and live prices?)*
+- **Status:** 🟡 In progress 2026-11-25 (`git log --grep=MOB-01`). Done: login (secure-store session, restored offline, 401 → signed out with "session expired"), API client (`mobile/src/lib/api.ts`: timeouts, server error messages, offline vs server-down via `GET /api/health`), React Query with a persisted 7-day cache and NetInfo-driven online state, sign out (clears cached data). API base: staging by default; production builds use `order.zenkar.in` (eas.json). Still to do: the Orders/Expenses/Labour data screens; `orderdemo` default removed from the old estimator storage. **Note:** the staging/prod servers run the backend from before this work (no `filter`, `Idempotency-Key`, `/health`) until the next backend deploy; the app tolerates a missing `/health`. · **Found:** 2026-11-25
 - **Problem:** No `fetch`/network calls anywhere. Estimates, wood prices and tasks exist only on one phone; lost if the phone is reset; never reach the order book. An unused API URL setting in `mobile/src/utils/storage.js:~113` defaults to **`https://orderdemo.zenkar.in/api`** (demo, not prod).
 - **Check:** `grep -rn "fetch(" mobile/src mobile/App.js` → non-empty once sync exists; `grep -rn "orderdemo" mobile/` → nothing.
 

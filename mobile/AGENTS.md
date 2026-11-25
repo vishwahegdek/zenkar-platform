@@ -8,6 +8,8 @@ This is an Expo/React Native mobile application. Prioritize mobile-first pattern
 - New code is **TypeScript**. The Wood Estimator (`src/features/estimator/`, `src/components/*.js`, `src/utils/*.js`) is legacy JavaScript, allowed via `allowJs`; migrate when touched.
 - API rules the app must follow: send an `Idempotency-Key` header (one per create action, reused on retries) when creating orders; order lines must reference existing products; use `GET /api/health` to tell "server down" from "offline".
 - The CEO task manager is a separate app in `../ceo-tasks/`; don't add it back here.
+- **Data access:** always go through `src/lib/api.ts` (`api.get/post/patch/delete`, throws `ApiError` with a user-facing message; `status 0` = no response) and React Query (`src/lib/queryClient.ts`, cache persisted to AsyncStorage for offline use). Auth: `useAuth()` from `src/lib/auth/AuthContext.tsx`; routes other than `login` are behind `Stack.Protected` in `src/app/_layout.tsx`. Screens use `ScreenContainer` (shows the offline / server-down banner).
+- **Server URL:** `src/lib/config.ts`. Staging by default; `eas.json` sets production. Local backend: `EXPO_PUBLIC_API_URL=http://<PC-LAN-IP>:3000/api` in `.env.local`.
 
 ## Expo has changed — do not trust your training data
 

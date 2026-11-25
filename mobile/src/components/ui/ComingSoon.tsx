@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { ComponentProps } from 'react';
 import { colors } from '@/theme/colors';
+import { ScreenContainer } from './ScreenContainer';
 
 /** Placeholder for a module that hasn't been built yet. */
 export function ComingSoon({
@@ -14,11 +15,11 @@ export function ComingSoon({
   description: string;
 }) {
   return (
-    <View style={styles.container}>
+    <ScreenContainer style={styles.container}>
       <Ionicons name={icon} size={48} color={colors.primary} />
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.description}>{description}</Text>
-    </View>
+    </ScreenContainer>
   );
 }
 

@@ -1,22 +1,55 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { ActivityIndicator, View } from 'react-native';
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
+import { AuthProvider, useAuth } from '@/lib/auth/AuthContext';
+import { PERSIST_MAX_AGE, queryClient, queryPersister } from '@/lib/queryClient';
 import { colors } from '@/theme/colors';
 
-export default function RootLayout() {
+function RootNavigator() {
+  const auth = useAuth();
+
+  // Reading the saved session from secure storage takes a moment on cold start
+  if (auth.status === 'loading') {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.background }}>
+        <ActivityIndicator color={colors.primary} />
+      </View>
+    );
+  }
+
+  const signedIn = auth.status === 'signedIn';
   return (
-    <>
-      <StatusBar style="dark" />
-      <Stack
-        screenOptions={{
-          headerTintColor: colors.text,
-          headerStyle: { backgroundColor: colors.surface },
-          contentStyle: { backgroundColor: colors.background },
-        }}
-      >
+    <Stack
+      screenOptions={{
+        headerTintColor: colors.text,
+        headerStyle: { backgroundColor: colors.surface },
+        contentStyle: { backgroundColor: colors.background },
+      }}
+    >
+      {/* Everything except login needs a signed-in user; the router redirects when this flips */}
+      <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         {/* The estimator draws its own (dark) header */}
         <Stack.Screen name="estimator" options={{ headerShown: false }} />
-      </Stack>
-    </>
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="login" options={{ headerShown: false }} />
+      </Stack.Protected>
+    </Stack>
+  );
+}
+
+export default function RootLayout() {
+  return (
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{ persister: queryPersister, maxAge: PERSIST_MAX_AGE }}
+    >
+      <AuthProvider>
+        <StatusBar style="dark" />
+        <RootNavigator />
+      </AuthProvider>
+    </PersistQueryClientProvider>
   );
 }
