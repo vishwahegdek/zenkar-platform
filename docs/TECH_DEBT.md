@@ -31,6 +31,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Fixed MOB-09 (CEO tasks → `ceo-tasks/`) | Start of Step 3 (app foundation) |
 | 2026-11-25 | Fixed MOB-04, MOB-06, MOB-07; MOB-05 in progress | `mobile/` is now the Zenkar app: Expo Router + TypeScript, tabs scaffolded, expo-doctor 21/21 |
 | 2026-11-25 | Expenses inventory for the app · fixed EXP-03, EXP-04 · found EXP-02, ORD-19 | Second additive migration (`expenses.idempotency_key`) |
+| 2026-11-25 | **Deployed `cd3dabc` to staging and production** (backend + web; migration `add_expense_idempotency_key`; ships ORD-18, EXP-03, EXP-04, orders outstanding total, expense list account/category counts, payee removal) | Backups first (`~/zenkar-backups/<env>/backup_*_20261125-1342*/1344*.sql`). Staging: expenses API suite 10/10 + orders details 9/9 (test rows removed). Production: read-only checks only: health ok, orders/expenses/payments counts unchanged, +4 ledger rows = two labour payments a user entered at 13:42 UTC; all Nov expenses carry their paid-from account; paid orders show FULLY_PAID/PARTIALLY_PAID |
 | 2026-11-25 | Fixed MOB-02; MOB-08 partly | `packages/shared`: one estimation engine for web + Android, golden-tested |
 | 2026-11-25 | Zenkar app upgraded to **Expo SDK 58** (RN 0.88, React 19.3) at the owner's request | expo-doctor 20/20, tsc clean, Android bundle OK. `ceo-tasks/` still on SDK 57 |
 | 2026-11-25 | MOB-01 in progress: login, API client, offline cache | API client checked against a real backend: 9/9 |
