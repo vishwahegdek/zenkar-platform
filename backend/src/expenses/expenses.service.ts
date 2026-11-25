@@ -272,6 +272,9 @@ export class ExpensesService {
 
       const recipientId = await this.resolveRecipientId(tx, data, userId);
       if (recipientId) updateData.recipient = { connect: { id: recipientId } };
+      // An explicit null with no name = "no payee" (the app's Remove payee); absent = keep it
+      else if (data.recipientId === null && !data.recipientName)
+        updateData.recipient = { disconnect: true };
 
       const result = await tx.expense.update({
         where: { id },
