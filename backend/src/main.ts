@@ -6,7 +6,7 @@ import { AppModule } from './app.module';
 import { getJwtSecret } from './auth/jwt-secret';
 
 async function bootstrap() {
-  // Fail fast with a readable message before Nest wraps it in a DI error [BE-04]
+  // Warn (never block) if the JWT secret is insecure [BE-04]
   getJwtSecret();
 
   const app = await NestFactory.create(AppModule);

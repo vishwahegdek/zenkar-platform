@@ -23,7 +23,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Decision: contacts written on the phone, not via server-side Google sync | Items BE-13 [API], MOB-10 [App brief] |
 | 2026-11-25 | Fixed BE-12, EXP-01; LAB-01 (API + web) | Expenses/labour/purchases ledger now transactional |
 | 2026-11-25 | Fixed BE-13 (full Google sync removal) · found BE-14, BE-15 | |
-| 2026-11-25 | Fixed BE-04 · found OPS-01 (server JWT secret, deploy blocker) | Local `backend/.env` got a fresh random secret |
+| 2026-11-25 | BE-04 mitigated (warn, never block) · found OPS-01 (server JWT secret, deferred) | Local `backend/.env` got a fresh random secret. Decision: keep deployments running as before |
 
 ---
 
@@ -103,15 +103,15 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 ### P2: Security
 
 #### BE-04 · Hardcoded JWT / Google secret fallbacks
-- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=BE-04`). `src/auth/jwt-secret.ts` `getJwtSecret()`: the backend **refuses to start** if `JWT_SECRET` is missing, equals the old public default, or is shorter than 32 chars (checked first thing in `main.ts`, and in `JwtModule.registerAsync` / `JwtStrategy`). The Google fallback went with BE-13. e2e tests now load `.env` (`setupFiles: dotenv/config`); before, they silently used the fallback. ⚠️ **Deploy blocker → see OPS-01.** · **Found:** 2026-11-24
+- **Status:** 🟡 Mitigated 2026-11-25 (`git log --grep=BE-04`). **Decision (2026-11-25): deployments must keep running exactly as before; secrets get fixed later.** So `src/auth/jwt-secret.ts` `getJwtSecret()` never blocks startup: a missing secret still falls back to the legacy value, and a missing / public-default / short secret logs a loud `INSECURE` warning on every boot. The fallback string now lives in one place (`LEGACY_DEFAULT_SECRET`) instead of two. The Google fallback went with BE-13. e2e tests load `.env` (`setupFiles: dotenv/config`). **To finish:** after OPS-01, remove the fallback and make `getJwtSecret()` throw. · **Found:** 2026-11-24
 - **Where:** `backend/src/auth/auth.module.ts:17`, `jwt.strategy.ts:12`, `google.strategy.ts:11`
 - **Problem:** `JWT_SECRET || 'dev_secret_key_change_me'`. If the env var is missing in prod, anyone can forge tokens.
 - **Fix:** Fail fast at startup if unset (ConfigService + validation).
 - **Check:** `grep -rn "dev_secret_key_change_me\|dummy_client_secret" backend/src` → nothing.
 
 #### OPS-01 · Server `.env` very likely uses the public default JWT secret
-- **Status:** 🔴 Open · **Found:** 2026-11-25 · **Priority:** do before the next backend deploy
-- **Why:** The local `backend/.env` had `JWT_SECRET=dev_secret_key_change_me` (the old code fallback, visible in git history), and `deploy/DEPLOYMENT_REFERENCE.md` says to SCP the local `.env` to the server. If prod has that value, **anyone can forge a login token for prod today**. After BE-04, a backend with that value **will not start**.
+- **Status:** 🔴 Open, deferred by decision (2026-11-25: "we will fix them later"; server access is limited to the owner) · **Found:** 2026-11-25
+- **Why:** The local `backend/.env` had `JWT_SECRET=dev_secret_key_change_me` (the old code fallback, visible in git history), and `deploy/DEPLOYMENT_REFERENCE.md` says to SCP the local `.env` to the server. If prod has that value, anyone who knows it can forge a login token. The backend keeps starting regardless (BE-04 only warns).
 - **Also:** production and staging both use `env_file: ../../.env`; check whether they share one file and secret (a staging token would then work on prod). Use a different secret per environment.
 - **Fix (on the server, per environment):** `openssl rand -base64 48` → set `JWT_SECRET=...` in that environment's `.env` → deploy. Rotating logs everyone out once (tokens last 7 days). Remove the now-unused `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` while there (BE-13).
 - **Check (on the server):** `grep -c '^JWT_SECRET=dev_secret_key_change_me' <path>/.env` → `0` for every environment, and the backend container stays up after deploy.
