@@ -177,7 +177,10 @@ export class OrdersService implements OnModuleInit {
           if (!contact) {
             throw new BadRequestException('Invalid Contact ID provided.');
           }
-          const primaryPhone = contact.phones && contact.phones.length > 0 ? contact.phones[0].phone : contact.phone;
+          const primaryPhone =
+            contact.phones && contact.phones.length > 0
+              ? contact.phones[0].phone
+              : contact.phone;
           const newCustomer = await tx.customer.create({
             data: {
               name: contact.name,
@@ -288,14 +291,19 @@ export class OrdersService implements OnModuleInit {
 
     // Ledger entries
     try {
-      const customerAccount = await this.ledgerService.getOrCreateAccountForEntity(
-        'CUSTOMER',
-        result.customerId!,
-        result.customer?.name || 'Walk-In',
-        result.customer?.contactId
-      );
-      const salesRevenueAccount = await this.ledgerService.getSystemAccount('SALES_REVENUE');
-      const isConfirmedOrHigher = result.status === OrderStatus.CONFIRMED || result.status === OrderStatus.DELIVERED || result.status === OrderStatus.CLOSED;
+      const customerAccount =
+        await this.ledgerService.getOrCreateAccountForEntity(
+          'CUSTOMER',
+          result.customerId!,
+          result.customer?.name || 'Walk-In',
+          result.customer?.contactId,
+        );
+      const salesRevenueAccount =
+        await this.ledgerService.getSystemAccount('SALES_REVENUE');
+      const isConfirmedOrHigher =
+        result.status === OrderStatus.CONFIRMED ||
+        result.status === OrderStatus.DELIVERED ||
+        result.status === OrderStatus.CLOSED;
       if (isConfirmedOrHigher) {
         await this.ledgerService.recordDoubleEntry({
           transactionId: `ORDER-${result.id}`,
@@ -321,12 +329,16 @@ export class OrdersService implements OnModuleInit {
             debitAccountId: p.accountId || cashAccount.id,
             creditAccountId: customerAccount.id,
             amount: Number(p.amount),
-            note: p.note || `Payment of ${p.amount} received for Order #${result.id}`,
+            note:
+              p.note ||
+              `Payment of ${p.amount} received for Order #${result.id}`,
           });
         }
       }
     } catch (err) {
-      this.logger.error(`Failed to record ledger entries for Order #${result.id}: ${err.message}`);
+      this.logger.error(
+        `Failed to record ledger entries for Order #${result.id}: ${err.message}`,
+      );
     }
 
     return result;
@@ -398,7 +410,7 @@ export class OrdersService implements OnModuleInit {
         include: {
           customer: true,
           createdBy: {
-            select: { id: true, username: true }
+            select: { id: true, username: true },
           },
           items: {
             include: {
@@ -507,16 +519,19 @@ export class OrdersService implements OnModuleInit {
 
   async findOne(idOrOrderNo: number | string) {
     let whereClause: any;
-    
-    if (typeof idOrOrderNo === 'string' && idOrOrderNo.toUpperCase().startsWith('ORD-')) {
-       whereClause = { orderNo: idOrOrderNo.toUpperCase() };
+
+    if (
+      typeof idOrOrderNo === 'string' &&
+      idOrOrderNo.toUpperCase().startsWith('ORD-')
+    ) {
+      whereClause = { orderNo: idOrOrderNo.toUpperCase() };
     } else {
-       const parsedId = parseInt(String(idOrOrderNo), 10);
-       if (!isNaN(parsedId)) {
-          whereClause = { id: parsedId };
-       } else {
-          return null;
-       }
+      const parsedId = parseInt(String(idOrOrderNo), 10);
+      if (!isNaN(parsedId)) {
+        whereClause = { id: parsedId };
+      } else {
+        return null;
+      }
     }
 
     const order = await this.prisma.order.findFirst({
@@ -625,7 +640,10 @@ export class OrdersService implements OnModuleInit {
             include: { phones: true },
           });
           if (contact) {
-            const primaryPhone = contact.phones && contact.phones.length > 0 ? contact.phones[0].phone : contact.phone;
+            const primaryPhone =
+              contact.phones && contact.phones.length > 0
+                ? contact.phones[0].phone
+                : contact.phone;
             const newCustomer = await tx.customer.create({
               data: {
                 name: contact.name,
@@ -652,10 +670,11 @@ export class OrdersService implements OnModuleInit {
       const newStatus = status
         ? OrderStatus[status.toUpperCase() as keyof typeof OrderStatus]
         : undefined;
-      
-      const isDelivering = newStatus === OrderStatus.DELIVERED || newStatus === OrderStatus.CLOSED;
+
+      const isDelivering =
+        newStatus === OrderStatus.DELIVERED || newStatus === OrderStatus.CLOSED;
       if (isDelivering) {
-         orderData.deliveryStatus = DeliveryStatus.FULLY_DELIVERED;
+        orderData.deliveryStatus = DeliveryStatus.FULLY_DELIVERED;
       }
 
       await tx.order.update({
@@ -672,28 +691,28 @@ export class OrdersService implements OnModuleInit {
       });
 
       if (isDelivering) {
-          // Inventory: Find items NOT already delivered and deduct stock
-          const undeliveredItems = await tx.orderItem.findMany({
-            where: { orderId: id, status: { not: ItemStatus.DELIVERED } },
-          });
+        // Inventory: Find items NOT already delivered and deduct stock
+        const undeliveredItems = await tx.orderItem.findMany({
+          where: { orderId: id, status: { not: ItemStatus.DELIVERED } },
+        });
 
-          for (const item of undeliveredItems) {
-             if (item.productId) {
-                 await this.inventoryService.adjustStock(
-                   item.productId,
-                   -Number(item.quantity),
-                   InventoryTransactionType.SALE,
-                   id,
-                   `Order #${id} Delivered`,
-                   tx
-                 );
-             }
+        for (const item of undeliveredItems) {
+          if (item.productId) {
+            await this.inventoryService.adjustStock(
+              item.productId,
+              -Number(item.quantity),
+              InventoryTransactionType.SALE,
+              id,
+              `Order #${id} Delivered`,
+              tx,
+            );
           }
+        }
 
-          await tx.orderItem.updateMany({
-              where: { orderId: id },
-              data: { status: ItemStatus.DELIVERED }
-          });
+        await tx.orderItem.updateMany({
+          where: { orderId: id },
+          data: { status: ItemStatus.DELIVERED },
+        });
       }
 
       // 2. If items provided, replace them
@@ -746,14 +765,19 @@ export class OrdersService implements OnModuleInit {
     // Ledger update (Delete old and write new)
     try {
       await this.ledgerService.deleteEntriesForSource('ORDER', id);
-      const customerAccount = await this.ledgerService.getOrCreateAccountForEntity(
-        'CUSTOMER',
-        result.customerId!,
-        result.customer?.name || 'Walk-In',
-        result.customer?.contactId
-      );
-      const salesRevenueAccount = await this.ledgerService.getSystemAccount('SALES_REVENUE');
-      const isConfirmedOrHigher = result.status === OrderStatus.CONFIRMED || result.status === OrderStatus.DELIVERED || result.status === OrderStatus.CLOSED;
+      const customerAccount =
+        await this.ledgerService.getOrCreateAccountForEntity(
+          'CUSTOMER',
+          result.customerId!,
+          result.customer?.name || 'Walk-In',
+          result.customer?.contactId,
+        );
+      const salesRevenueAccount =
+        await this.ledgerService.getSystemAccount('SALES_REVENUE');
+      const isConfirmedOrHigher =
+        result.status === OrderStatus.CONFIRMED ||
+        result.status === OrderStatus.DELIVERED ||
+        result.status === OrderStatus.CLOSED;
       if (isConfirmedOrHigher) {
         await this.ledgerService.recordDoubleEntry({
           transactionId: `ORDER-${result.id}`,
@@ -767,7 +791,9 @@ export class OrdersService implements OnModuleInit {
         });
       }
     } catch (err) {
-      this.logger.error(`Failed to update ledger entries for Order #${id}: ${err.message}`);
+      this.logger.error(
+        `Failed to update ledger entries for Order #${id}: ${err.message}`,
+      );
     }
 
     return result;
@@ -807,12 +833,13 @@ export class OrdersService implements OnModuleInit {
         include: { customer: true },
       });
       if (order) {
-        const customerAccount = await this.ledgerService.getOrCreateAccountForEntity(
-          'CUSTOMER',
-          order.customerId!,
-          order.customer?.name || 'Walk-In',
-          order.customer?.contactId
-        );
+        const customerAccount =
+          await this.ledgerService.getOrCreateAccountForEntity(
+            'CUSTOMER',
+            order.customerId!,
+            order.customer?.name || 'Walk-In',
+            order.customer?.contactId,
+          );
         const cashAccount = await this.ledgerService.getSystemAccount('CASH');
         await this.ledgerService.recordDoubleEntry({
           transactionId: `PAYMENT-${payment.id}`,
@@ -822,11 +849,15 @@ export class OrdersService implements OnModuleInit {
           debitAccountId: payment.accountId || cashAccount.id,
           creditAccountId: customerAccount.id,
           amount: Number(payment.amount),
-          note: payment.note || `Payment of ${payment.amount} received for Order #${orderId}`,
+          note:
+            payment.note ||
+            `Payment of ${payment.amount} received for Order #${orderId}`,
         });
       }
     } catch (err) {
-      this.logger.error(`Failed to record payment ledger entry for Payment #${payment.id}: ${err.message}`);
+      this.logger.error(
+        `Failed to record payment ledger entry for Payment #${payment.id}: ${err.message}`,
+      );
     }
 
     return payment;
@@ -916,12 +947,13 @@ export class OrdersService implements OnModuleInit {
         include: { customer: true },
       });
       if (order) {
-        const customerAccount = await this.ledgerService.getOrCreateAccountForEntity(
-          'CUSTOMER',
-          order.customerId!,
-          order.customer?.name || 'Walk-In',
-          order.customer?.contactId
-        );
+        const customerAccount =
+          await this.ledgerService.getOrCreateAccountForEntity(
+            'CUSTOMER',
+            order.customerId!,
+            order.customer?.name || 'Walk-In',
+            order.customer?.contactId,
+          );
         const cashAccount = await this.ledgerService.getSystemAccount('CASH');
 
         const allPayments = await this.prisma.payment.findMany({
@@ -937,13 +969,16 @@ export class OrdersService implements OnModuleInit {
             debitAccountId: p.accountId || cashAccount.id,
             creditAccountId: customerAccount.id,
             amount: Number(p.amount),
-            note: p.note || `Payment of ${p.amount} received for Order #${orderId}`,
+            note:
+              p.note || `Payment of ${p.amount} received for Order #${orderId}`,
           });
         }
       }
     } catch (err) {
       this.ledgerService.deleteEntriesForSource('PAYMENT', 0).catch(() => {}); // Dummy to make catch safe
-      this.logger.error(`Failed to sync payment ledger entries for Order #${orderId}: ${err.message}`);
+      this.logger.error(
+        `Failed to sync payment ledger entries for Order #${orderId}: ${err.message}`,
+      );
     }
 
     return result;
@@ -969,7 +1004,9 @@ export class OrdersService implements OnModuleInit {
         await this.ledgerService.deleteEntriesForSource('PAYMENT', p.id);
       }
     } catch (err) {
-      this.logger.error(`Failed to remove ledger entries for Order #${id}: ${err.message}`);
+      this.logger.error(
+        `Failed to remove ledger entries for Order #${id}: ${err.message}`,
+      );
     }
 
     return result;
@@ -1124,19 +1161,23 @@ export class OrdersService implements OnModuleInit {
 
     // Inventory Hook: Check previous status
     const currentItem = await this.prisma.orderItem.findUnique({
-        where: { id: itemId }
+      where: { id: itemId },
     });
 
-    if (currentItem && enumStatus === ItemStatus.DELIVERED && currentItem.status !== ItemStatus.DELIVERED) {
-         if (currentItem.productId) {
-             await this.inventoryService.adjustStock(
-                 currentItem.productId,
-                 -Number(currentItem.quantity),
-                 InventoryTransactionType.SALE,
-                 currentItem.orderId || 0,
-                 `Item #${itemId} Delivered`
-             );
-         }
+    if (
+      currentItem &&
+      enumStatus === ItemStatus.DELIVERED &&
+      currentItem.status !== ItemStatus.DELIVERED
+    ) {
+      if (currentItem.productId) {
+        await this.inventoryService.adjustStock(
+          currentItem.productId,
+          -Number(currentItem.quantity),
+          InventoryTransactionType.SALE,
+          currentItem.orderId || 0,
+          `Item #${itemId} Delivered`,
+        );
+      }
     }
 
     const item = await this.prisma.orderItem.update({
@@ -1162,13 +1203,13 @@ export class OrdersService implements OnModuleInit {
         newDeliveryStatus !== DeliveryStatus.FULLY_DELIVERED
       ) {
         statusUpdate.status = OrderStatus.CONFIRMED;
-        
+
         // If it was CLOSED, we might need to be careful about the discount that was applied (written off balance).
         // Since we are reverting to CONFIRMED, the discount remains, effectively "paid" via discount?
         // Or should we reverse the discount?
         // The prompt says "roll back to confirmed". Reversing discount is complex without tracking.
         // For now, we just change status.
-      } 
+      }
       // Auto-Deliver if all items delivered and not already "finished"
       else if (
         newDeliveryStatus === DeliveryStatus.FULLY_DELIVERED &&
@@ -1200,7 +1241,9 @@ export class OrdersService implements OnModuleInit {
     userId?: number,
   ) {
     if (!itemId || isNaN(itemId) || typeof itemId !== 'number') {
-      throw new BadRequestException('A valid numeric order item ID is required');
+      throw new BadRequestException(
+        'A valid numeric order item ID is required',
+      );
     }
 
     const item = await this.prisma.orderItem.findUnique({
@@ -1215,7 +1258,10 @@ export class OrdersService implements OnModuleInit {
 
     if (updateLinePrice && estimateData) {
       let cost = 0;
-      if (estimateData.quotedAmount !== undefined && Number(estimateData.quotedAmount) > 0) {
+      if (
+        estimateData.quotedAmount !== undefined &&
+        Number(estimateData.quotedAmount) > 0
+      ) {
         cost = Number(estimateData.quotedAmount);
       } else if (estimateData.finalCost !== undefined) {
         cost = Number(estimateData.finalCost);
@@ -1264,14 +1310,19 @@ export class OrdersService implements OnModuleInit {
           include: { customer: true },
         });
         if (order && order.customerId) {
-          const customerAccount = await this.ledgerService.getOrCreateAccountForEntity(
-            'CUSTOMER',
-            order.customerId,
-            order.customer?.name || 'Walk-In',
-            order.customer?.contactId,
-          );
-          const salesRevenueAccount = await this.ledgerService.getSystemAccount('SALES_REVENUE');
-          const isConfirmedOrHigher = order.status === OrderStatus.CONFIRMED || order.status === OrderStatus.DELIVERED || order.status === OrderStatus.CLOSED;
+          const customerAccount =
+            await this.ledgerService.getOrCreateAccountForEntity(
+              'CUSTOMER',
+              order.customerId,
+              order.customer?.name || 'Walk-In',
+              order.customer?.contactId,
+            );
+          const salesRevenueAccount =
+            await this.ledgerService.getSystemAccount('SALES_REVENUE');
+          const isConfirmedOrHigher =
+            order.status === OrderStatus.CONFIRMED ||
+            order.status === OrderStatus.DELIVERED ||
+            order.status === OrderStatus.CLOSED;
           if (isConfirmedOrHigher) {
             await this.ledgerService.recordDoubleEntry({
               transactionId: `ORDER-${order.id}`,
@@ -1286,7 +1337,10 @@ export class OrdersService implements OnModuleInit {
           }
         }
       } catch (err) {
-        this.logger.error('Failed to sync ledger on estimate price update', err);
+        this.logger.error(
+          'Failed to sync ledger on estimate price update',
+          err,
+        );
       }
     }
 

@@ -13,7 +13,11 @@ export class LedgerService implements OnModuleInit {
     const systemAccounts = [
       { name: 'Main Cash Book', type: 'ASSET', subType: 'CASH' },
       { name: 'Sales Revenue', type: 'REVENUE', subType: 'SALES_REVENUE' },
-      { name: 'Inventory Purchases', type: 'EXPENSE', subType: 'GENERAL_EXPENSE' },
+      {
+        name: 'Inventory Purchases',
+        type: 'EXPENSE',
+        subType: 'GENERAL_EXPENSE',
+      },
       { name: 'Labour Wages', type: 'EXPENSE', subType: 'WAGE_EXPENSE' },
       { name: 'Opening Balance Equity', type: 'EQUITY', subType: 'EQUITY' },
     ];
@@ -44,12 +48,18 @@ export class LedgerService implements OnModuleInit {
     return account;
   }
   async validateDateIsOpen(transactionDate: Date) {
-    const settings = await this.prisma.systemSettings.findUnique({ where: { id: 1 } });
-    if (settings?.booksClosedDate && transactionDate <= settings.booksClosedDate) {
-      throw new ForbiddenException("This transaction falls in a closed accounting period and cannot be modified.");
+    const settings = await this.prisma.systemSettings.findUnique({
+      where: { id: 1 },
+    });
+    if (
+      settings?.booksClosedDate &&
+      transactionDate <= settings.booksClosedDate
+    ) {
+      throw new ForbiddenException(
+        'This transaction falls in a closed accounting period and cannot be modified.',
+      );
     }
   }
-
 
   async getOrCreateAccountForEntity(
     entityType: 'CUSTOMER' | 'SUPPLIER' | 'LABOURER' | 'RECIPIENT',
@@ -188,18 +198,22 @@ export class LedgerService implements OnModuleInit {
     }
 
     if (Math.abs(totalDebit - totalCredit) > 0.01) {
-      throw new Error(`Total debits (${totalDebit}) must equal total credits (${totalCredit})`);
+      throw new Error(
+        `Total debits (${totalDebit}) must equal total credits (${totalCredit})`,
+      );
     }
-    
+
     if (totalDebit === 0) {
-      throw new Error("Journal entry must have a non-zero value");
+      throw new Error('Journal entry must have a non-zero value');
     }
 
     const transactionId = `MANUAL-${Date.now()}`;
 
-    const validEntries = params.entries.filter(e => Number(e.debit) > 0 || Number(e.credit) > 0);
+    const validEntries = params.entries.filter(
+      (e) => Number(e.debit) > 0 || Number(e.credit) > 0,
+    );
 
-    const ledgerEntriesData = validEntries.map(e => ({
+    const ledgerEntriesData = validEntries.map((e) => ({
       transactionId,
       accountId: e.accountId,
       date: dateVal,
@@ -244,18 +258,21 @@ export class LedgerService implements OnModuleInit {
   async getTreasuryAccounts(userId: number) {
     return this.prisma.ledgerAccount.findMany({
       where: {
-        OR: [
-          { subType: 'CASH' },
-          { userId: userId }
-        ]
+        OR: [{ subType: 'CASH' }, { userId: userId }],
       },
-      orderBy: { name: 'asc' }
+      orderBy: { name: 'asc' },
     });
   }
 
-  async transferMoney(fromAccountId: number, toAccountId: number, amount: number, dateStr: string, note?: string) {
+  async transferMoney(
+    fromAccountId: number,
+    toAccountId: number,
+    amount: number,
+    dateStr: string,
+    note?: string,
+  ) {
     // Generate a unique sourceId using timestamp mapped to 32bit int roughly
-    const sourceId = Math.floor(Date.now() / 1000); 
+    const sourceId = Math.floor(Date.now() / 1000);
     return this.recordDoubleEntry({
       transactionId: `TRANSFER-${sourceId}`,
       debitAccountId: toAccountId,
@@ -281,20 +298,22 @@ export class LedgerService implements OnModuleInit {
 
     if (accountId) {
       where.accountId = accountId;
-      const account = await this.prisma.ledgerAccount.findUnique({ where: { id: accountId } });
+      const account = await this.prisma.ledgerAccount.findUnique({
+        where: { id: accountId },
+      });
       if (account) {
         accountType = account.type;
         const pastEntries = await this.prisma.ledgerEntry.findMany({
-          where: { accountId, date: { lt: from } }
+          where: { accountId, date: { lt: from } },
         });
-        
+
         let debitSum = 0;
         let creditSum = 0;
-        pastEntries.forEach(pe => {
+        pastEntries.forEach((pe) => {
           debitSum += Number(pe.debit);
           creditSum += Number(pe.credit);
         });
-        
+
         if (accountType === 'ASSET' || accountType === 'EXPENSE') {
           openingBalance = debitSum - creditSum;
         } else {
@@ -335,18 +354,18 @@ export class LedgerService implements OnModuleInit {
 
     let currentBalance = openingBalance;
 
-    const mappedEntries = entries.map(e => {
+    const mappedEntries = entries.map((e) => {
       const related = balancingMap.get(e.transactionId) || [];
-      const opposite = related.find(r => r.accountId !== e.accountId) || e; // Fallback to self if not found
-      
+      const opposite = related.find((r) => r.accountId !== e.accountId) || e; // Fallback to self if not found
+
       let runningBalance: number | null = null;
       if (accountId) {
         const debit = Number(e.debit);
         const credit = Number(e.credit);
         if (accountType === 'ASSET' || accountType === 'EXPENSE') {
-          currentBalance += (debit - credit);
+          currentBalance += debit - credit;
         } else {
-          currentBalance += (credit - debit);
+          currentBalance += credit - debit;
         }
         runningBalance = currentBalance;
       }
@@ -365,7 +384,7 @@ export class LedgerService implements OnModuleInit {
         sourceId: e.sourceId,
         note: e.note,
         transactionId: e.transactionId,
-        runningBalance
+        runningBalance,
       };
     });
 
@@ -374,16 +393,18 @@ export class LedgerService implements OnModuleInit {
   }
 
   async getBalanceSheet(asOfDateStr?: string) {
-    const asOfDate = asOfDateStr ? new Date(asOfDateStr + 'T23:59:59.999Z') : new Date();
+    const asOfDate = asOfDateStr
+      ? new Date(asOfDateStr + 'T23:59:59.999Z')
+      : new Date();
 
     const accounts = await this.prisma.ledgerAccount.findMany({
       include: {
         entries: {
           where: {
-            date: { lte: asOfDate }
-          }
-        }
-      }
+            date: { lte: asOfDate },
+          },
+        },
+      },
     });
 
     let totalAssets = 0;
@@ -398,11 +419,11 @@ export class LedgerService implements OnModuleInit {
     const revenue: any[] = [];
     const expenses: any[] = [];
 
-    accounts.forEach(acc => {
+    accounts.forEach((acc) => {
       let debitSum = 0;
       let creditSum = 0;
 
-      acc.entries.forEach(e => {
+      acc.entries.forEach((e) => {
         debitSum += Number(e.debit);
         creditSum += Number(e.credit);
       });
@@ -424,7 +445,7 @@ export class LedgerService implements OnModuleInit {
         name: acc.name,
         subType: acc.subType,
         balance,
-        labourerId: acc.labourerId
+        labourerId: acc.labourerId,
       };
 
       switch (acc.type) {
@@ -459,9 +480,9 @@ export class LedgerService implements OnModuleInit {
       include: {
         settlements: {
           orderBy: { settlementDate: 'desc' },
-          take: 1
-        }
-      }
+          take: 1,
+        },
+      },
     });
 
     let totalAccruedWages = 0;
@@ -477,55 +498,60 @@ export class LedgerService implements OnModuleInit {
       const attendances = await this.prisma.attendance.findMany({
         where: {
           labourerId: labourer.id,
-          date: dateFilter
-        }
+          date: dateFilter,
+        },
       });
 
       const payments = await this.prisma.labourPayment.findMany({
         where: {
           labourerId: labourer.id,
-          date: dateFilter
-        }
+          date: dateFilter,
+        },
       });
 
       let totalDays = 0;
-      attendances.forEach(a => {
+      attendances.forEach((a) => {
         totalDays += Number(a.value);
       });
 
       let periodPaid = 0;
-      payments.forEach(p => {
+      payments.forEach((p) => {
         periodPaid += Number(p.amount);
       });
 
       const salary = Number(labourer.defaultDailyWage) || 0;
       const labourerAccruedWage = totalDays * salary;
-      
+
       let openingBalance = 0;
       if (lastSettlement && lastSettlement.isCarryForward) {
         openingBalance = Number(lastSettlement.netBalance);
       }
-      
+
       const expectedRealBalance = openingBalance - periodPaid;
-      
+
       if (labourerAccruedWage >= 0) {
         totalAccruedWages += labourerAccruedWage;
-        
-        const existingL = liabilities.find(l => l.subType === 'LABOURER' && l.labourerId === labourer.id);
-        const existingA = assets.find(a => a.subType === 'LABOURER' && a.labourerId === labourer.id);
-        
+
+        const existingL = liabilities.find(
+          (l) => l.subType === 'LABOURER' && l.labourerId === labourer.id,
+        );
+        const existingA = assets.find(
+          (a) => a.subType === 'LABOURER' && a.labourerId === labourer.id,
+        );
+
         let actualRealBalance = 0;
         if (existingL) actualRealBalance = existingL.balance;
         else if (existingA) actualRealBalance = -existingA.balance;
-        
-        const isOutOfSync = Math.abs(expectedRealBalance - actualRealBalance) > 0.01;
-        
-        const periodMeta = { 
+
+        const isOutOfSync =
+          Math.abs(expectedRealBalance - actualRealBalance) > 0.01;
+
+        const periodMeta = {
           isOutOfSync,
           expectedBalance: expectedRealBalance + labourerAccruedWage,
-          actualBalance: actualRealBalance + labourerAccruedWage
+          actualBalance: actualRealBalance + labourerAccruedWage,
         };
-        
+
         if (existingL) {
           existingL.balance += labourerAccruedWage;
           totalLiabilities += labourerAccruedWage;
@@ -536,14 +562,14 @@ export class LedgerService implements OnModuleInit {
           totalAssets -= existingA.balance;
           const index = assets.indexOf(existingA);
           assets.splice(index, 1);
-          
+
           if (newBalance > 0) {
             liabilities.push({
               id: existingA.id,
               name: labourer.name,
               subType: 'LABOURER',
               balance: newBalance,
-              meta: periodMeta
+              meta: periodMeta,
             });
             totalLiabilities += newBalance;
           } else if (newBalance < 0) {
@@ -552,26 +578,28 @@ export class LedgerService implements OnModuleInit {
               name: labourer.name,
               subType: 'LABOURER',
               balance: Math.abs(newBalance),
-              meta: periodMeta
+              meta: periodMeta,
             });
             totalAssets += Math.abs(newBalance);
           } else {
-             liabilities.push({
+            liabilities.push({
               id: existingA.id,
               name: labourer.name,
               subType: 'LABOURER',
               balance: 0,
-              meta: periodMeta
+              meta: periodMeta,
             });
           }
         } else if (labourerAccruedWage > 0 || periodPaid > 0) {
-          const realAccount = accounts.find(a => a.subType === 'LABOURER' && a.labourerId === labourer.id);
+          const realAccount = accounts.find(
+            (a) => a.subType === 'LABOURER' && a.labourerId === labourer.id,
+          );
           liabilities.push({
             id: realAccount ? realAccount.id : `virtual-accrued-${labourer.id}`,
             name: labourer.name,
             subType: 'LABOURER',
             balance: labourerAccruedWage,
-            meta: periodMeta
+            meta: periodMeta,
           });
           totalLiabilities += labourerAccruedWage;
         }
@@ -584,7 +612,7 @@ export class LedgerService implements OnModuleInit {
         id: 'virtual-accrued-expense',
         name: 'Unsettled Wages Expense (Accrued)',
         subType: 'WAGE_EXPENSE',
-        balance: totalAccruedWages
+        balance: totalAccruedWages,
       });
       totalExpenses += totalAccruedWages;
     }
@@ -597,30 +625,33 @@ export class LedgerService implements OnModuleInit {
       asOfDate: asOfDateStr || asOfDate.toISOString().split('T')[0],
       assets: {
         items: assets.sort((a, b) => b.balance - a.balance),
-        total: totalAssets
+        total: totalAssets,
       },
       liabilities: {
         items: liabilities.sort((a, b) => b.balance - a.balance),
-        total: totalLiabilities
+        total: totalLiabilities,
       },
       equity: {
         items: equity.sort((a, b) => b.balance - a.balance),
         netIncome,
-        total: totalEquity
+        total: totalEquity,
       },
       revenue: {
         items: revenue.sort((a, b) => b.balance - a.balance),
-        total: totalRevenue
+        total: totalRevenue,
       },
       expenses: {
         items: expenses.sort((a, b) => b.balance - a.balance),
-        total: totalExpenses
+        total: totalExpenses,
       },
-      isBalanced: Math.abs(totalAssets - (totalLiabilities + totalEquity)) < 0.01
+      isBalanced:
+        Math.abs(totalAssets - (totalLiabilities + totalEquity)) < 0.01,
     };
   }
   async getSystemSettings() {
-    let settings = await this.prisma.systemSettings.findUnique({ where: { id: 1 } });
+    let settings = await this.prisma.systemSettings.findUnique({
+      where: { id: 1 },
+    });
     if (!settings) {
       settings = await this.prisma.systemSettings.create({ data: { id: 1 } });
     }
@@ -642,15 +673,15 @@ export class LedgerService implements OnModuleInit {
 
     const accounts = await this.prisma.ledgerAccount.findMany({
       where: {
-        type: { in: ['REVENUE', 'EXPENSE'] }
+        type: { in: ['REVENUE', 'EXPENSE'] },
       },
       include: {
         entries: {
           where: {
-            date: { gte: startDate, lte: endDate }
-          }
-        }
-      }
+            date: { gte: startDate, lte: endDate },
+          },
+        },
+      },
     });
 
     let totalRevenue = 0;
@@ -658,11 +689,11 @@ export class LedgerService implements OnModuleInit {
     const revenue: any[] = [];
     const expenses: any[] = [];
 
-    accounts.forEach(acc => {
+    accounts.forEach((acc) => {
       let debitSum = 0;
       let creditSum = 0;
 
-      acc.entries.forEach(e => {
+      acc.entries.forEach((e) => {
         debitSum += Number(e.debit);
         creditSum += Number(e.credit);
       });
@@ -682,7 +713,7 @@ export class LedgerService implements OnModuleInit {
         id: acc.id,
         name: acc.name,
         subType: acc.subType,
-        balance
+        balance,
       };
 
       if (acc.type === 'REVENUE') {
@@ -699,17 +730,17 @@ export class LedgerService implements OnModuleInit {
     return {
       period: {
         startDate: startDateStr,
-        endDate: endDateStr
+        endDate: endDateStr,
       },
       revenue: {
         items: revenue.sort((a, b) => b.balance - a.balance),
-        total: totalRevenue
+        total: totalRevenue,
       },
       expenses: {
         items: expenses.sort((a, b) => b.balance - a.balance),
-        total: totalExpenses
+        total: totalExpenses,
       },
-      netIncome
+      netIncome,
     };
   }
 }
