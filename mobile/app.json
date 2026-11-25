@@ -41,6 +41,20 @@
     },
     "runtimeVersion": {
       "policy": "appVersion"
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "ebfaa7b0-374e-4dd1-8c2a-03ca35925562"
+      }
+    },
+    "owner": "vishwahegdek",
+    "updates": {
+      "url": "https://u.expo.dev/ebfaa7b0-374e-4dd1-8c2a-03ca35925562"
     }
   }
 }

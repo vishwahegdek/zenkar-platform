@@ -2,7 +2,7 @@ import * as Updates from 'expo-updates';
 
 /**
  * Backend base URL, ending in /api, chosen by the build's update channel (eas.json):
- * - "production" builds always use order.zenkar.in. Fixed by channel rather than an env var,
+ * - "production" (or "production-…") builds always use order.zenkar.in. Fixed by channel rather than an env var,
  *   because an over-the-air update is bundled on the developer's machine and would otherwise
  *   pick up whatever EXPO_PUBLIC_API_URL / .env.local happens to be there.
  * - "preview" builds use staging (orderdemo.zenkar.in).
@@ -16,7 +16,8 @@ const STAGING_API_URL = 'https://orderdemo.zenkar.in/api';
 
 function pickApiUrl(): string {
   const channel = Updates.channel;
-  if (channel === 'production') return PRODUCTION_API_URL;
+  // Any production channel (eas.json "production", or a "production-…" one EAS tooling may add)
+  if (channel?.startsWith('production')) return PRODUCTION_API_URL;
   if (channel === 'preview') return STAGING_API_URL;
   return process.env.EXPO_PUBLIC_API_URL || STAGING_API_URL;
 }
