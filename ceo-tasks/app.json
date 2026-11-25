@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "Zenkar Tasks",
+    "slug": "zenkar-tasks",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "android": {
+      "package": "in.zenkar.tasks",
+      "adaptiveIcon": {
+        "backgroundColor": "#090d16",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "in.zenkar.tasks"
+    },
+    "plugins": [
+      "expo-font"
+    ]
+  }
+}

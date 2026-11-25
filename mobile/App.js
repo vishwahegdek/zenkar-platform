@@ -23,10 +23,6 @@ import SummaryDetailModal from './src/components/SummaryDetailModal';
 import SavedEstimatesModal from './src/components/SavedEstimatesModal';
 import WoodTypesModal from './src/components/WoodTypesModal';
 
-// CEO Task Manager & Navigation
-import CeoTaskManager from './src/ceo-tasks/CeoTaskManager';
-import BottomNavBar from './src/components/BottomNavBar';
-import { TaskStorage } from './src/ceo-tasks/taskStorage';
 
 // Utilities
 import { calculateEstimate, ESTIMATION_ENGINE_VERSION } from './src/utils/estimationEngine';
@@ -87,10 +83,6 @@ function MainApp() {
     : insets.top;
   const bottomPadding = insets.bottom;
 
-  // App Section Tab: 'estimator' | 'ceo_tasks'
-  const [activeAppTab, setActiveAppTab] = useState('ceo_tasks');
-  const [p1Count, setP1Count] = useState(0);
-
   // Estimator State
   const [formData, setFormData] = useState(INITIAL_FORM_DATA);
   const [woodTypes, setWoodTypes] = useState(DEFAULT_WOOD_TYPES);
@@ -123,11 +115,6 @@ function MainApp() {
 
       const storedEstimates = await Storage.getSavedEstimates();
       setSavedEstimates(storedEstimates);
-
-      // CEO Tasks P1 count badge
-      const ceoTasks = await TaskStorage.getTasks();
-      const p1s = ceoTasks.filter((t) => !t.completed && t.priority === 1).length;
-      setP1Count(p1s);
     })();
   }, []);
 
@@ -279,8 +266,7 @@ function MainApp() {
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        {activeAppTab === 'estimator' ? (
-          /* =================== TAB 1: WOOD ESTIMATOR =================== */
+        {/* Wood Estimator. The CEO task manager moved to its own app (ceo-tasks/) [MOB-09] */}
           <View style={{ flex: 1 }}>
             {/* App Bar / Header */}
             <Header
@@ -384,19 +370,9 @@ function MainApp() {
               onSaveWoodTypes={handleSaveWoodTypes}
             />
           </View>
-        ) : (
-          /* =================== TAB 2: CEO TASK MATRIX =================== */
-          <CeoTaskManager />
-        )}
 
-        {/* Global Bottom Navigation Bar */}
-        <View style={{ paddingBottom: bottomPadding, backgroundColor: '#0b1329' }}>
-          <BottomNavBar
-            activeTab={activeAppTab}
-            onSelectTab={setActiveAppTab}
-            p1Count={p1Count}
-          />
-        </View>
+        {/* Keep content clear of the system navigation bar */}
+        <View style={{ height: bottomPadding, backgroundColor: '#0b1329' }} />
       </KeyboardAvoidingView>
     </View>
   );

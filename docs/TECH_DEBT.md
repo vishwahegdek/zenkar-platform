@@ -28,6 +28,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Fixed ORD-03 | First schema change of this work: additive migration (nullable column + unique index) |
 | 2026-11-25 | Fixed BE-11 · added `GET /api/health` (public: API + DB check) | orders e2e 10/10 |
 | 2026-11-25 | Stage system (ORD-06 `stage`, ORD-04 `allowedStatusChanges`) and the ORD-16 fix added, then **reverted at the owner's request** | Statuses stay as before; found ORD-16 remains open |
+| 2026-11-25 | Fixed MOB-09 (CEO tasks → `ceo-tasks/`) | Start of Step 3 (app foundation) |
 
 ---
 
@@ -224,7 +225,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Check:** `find mobile frontend/src -name "estimationEngine*.test.*"` → non-empty (or tests in the shared package from MOB-02).
 
 #### MOB-09 · CEO task manager bundled into the shop-floor estimator app
-- **Status:** 🔴 Open · **Found:** 2026-11-25 · **Decided 2026-11-25:** CEO task manager is separate from the Zenkar app; move it to its own Expo project.
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=MOB-09`). Moved to its own Expo project `ceo-tasks/` ("Zenkar Tasks", `in.zenkar.tasks`; expo-doctor 21/21, bundles for Android). `mobile/` is now the Wood Estimator only (tasks tab and `BottomNavBar` removed). No phone data to migrate (owner confirmed the app wasn't installed on a phone). · **Found:** 2026-11-25
 - **Problem:** A personal task tool ships to anyone given the APK; no login protects it.
 - **Fix options:** Separate app, or put it behind auth once MOB-01 exists.
 - **Check:** `mobile/src/ceo-tasks/` is gone from this app, or gated behind login.
