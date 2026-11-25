@@ -32,7 +32,7 @@ export function DiscountSheet({ order, visible, onClose }: { order: Order; visib
     });
 
   return (
-    <Sheet visible={visible} onClose={onClose} title={current > 0 ? 'Edit Discount' : 'Add Discount'} subtitle={`Order total ${formatINR(total)}`}>
+    <Sheet visible={visible} onClose={onClose} scrollable title={current > 0 ? 'Edit Discount' : 'Add Discount'} subtitle={`Order total ${formatINR(total)}`}>
       <View style={styles.field}>
         <Text style={styles.label} nativeID="discountLabel">
           Discount Amount (₹)

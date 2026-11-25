@@ -12,6 +12,7 @@ import { LineItemsEditor } from '@/features/orders/form/LineItemsEditor';
 import { linesTotal, toOrderItems, type LineItem, type PickedCustomer } from '@/features/orders/form/types';
 import { ApiError } from '@/lib/api';
 import { formatINR } from '@/lib/format';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { colors } from '@/theme/colors';
 
 type Mode = 'paid' | 'due' | 'split';
@@ -26,6 +27,9 @@ const MODES: { key: Mode; label: string }[] = [
 export default function QuickSaleScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Edge-to-edge: Android doesn't resize for the keyboard, so make room ourselves
+  const keyboard = useKeyboardHeight();
+  const barBottom = keyboard > 0 ? keyboard : 0;
   const create = useCreateOrder();
   const defaultAccountId = useDefaultAccountId();
   const idempotencyKey = useRef(Crypto.randomUUID()).current; // one per sale (ORD-03)
@@ -100,7 +104,7 @@ export default function QuickSaleScreen() {
     <>
       <Stack.Screen options={{ title: 'Quick Sale' }} />
       <ScreenContainer>
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom + keyboard }]} keyboardShouldPersistTaps="handled">
           <CustomerField value={customer} onChange={setCustomer} walkInAllowed />
           <LineItemsEditor lines={lines} onChange={setLines} compact invalid={showErrors && errors.lines} />
 
@@ -184,7 +188,7 @@ export default function QuickSaleScreen() {
           </View>
         </ScrollView>
 
-        <View style={[styles.bottomBar, { paddingBottom: 12 + insets.bottom }]}>
+        <View style={[styles.bottomBar, { bottom: barBottom, paddingBottom: keyboard > 0 ? 12 : 12 + insets.bottom }]}>
           <Pressable
             onPress={save}
             disabled={create.isPending}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { Sheet } from '@/components/ui/Sheet';
@@ -63,7 +63,9 @@ export function CustomerPickerSheet({
   return (
     <Sheet visible={visible} onClose={onClose} title={creating ? 'New customer' : 'Customer'}>
       {creating ? (
-        <NewCustomerForm initialName={text} onCreated={pick} onBack={() => setCreating(false)} />
+        <ScrollView style={styles.list} keyboardShouldPersistTaps="handled">
+          <NewCustomerForm initialName={text} onCreated={pick} onBack={() => setCreating(false)} />
+        </ScrollView>
       ) : (
         <>
           <TextInput
@@ -188,7 +190,8 @@ function Field({
 
 const styles = StyleSheet.create({
   search: { height: 48, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 12, paddingHorizontal: 14, fontSize: 16, color: colors.text },
-  list: { maxHeight: 320 },
+  // shrink (and scroll) when the keyboard leaves less room
+  list: { flexGrow: 0, flexShrink: 1, maxHeight: 360 },
   hint: { color: colors.textMuted, fontSize: 14, paddingVertical: 16, textAlign: 'center' },
   hintRed: { color: '#b91c1c', fontSize: 13 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },

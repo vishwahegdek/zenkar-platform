@@ -95,7 +95,8 @@ export function ProductPickerSheet({
 
 const styles = StyleSheet.create({
   search: { height: 48, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 12, paddingHorizontal: 14, fontSize: 16, color: colors.text },
-  list: { maxHeight: 400 },
+  // shrink (and scroll) when the keyboard leaves less room
+  list: { flexGrow: 0, flexShrink: 1, maxHeight: 420 },
   hint: { color: colors.textMuted, fontSize: 14, paddingVertical: 16, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: '#f3f4f6' },
   pressed: { backgroundColor: '#f3f4f6' },

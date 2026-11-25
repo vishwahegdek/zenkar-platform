@@ -13,6 +13,7 @@ import { LineItemsEditor } from '@/features/orders/form/LineItemsEditor';
 import { linesTotal, toOrderItems, type LineItem, type PickedCustomer } from '@/features/orders/form/types';
 import { ApiError } from '@/lib/api';
 import { formatINR, formatShortDate } from '@/lib/format';
+import { useKeyboardHeight } from '@/hooks/useKeyboardHeight';
 import { colors } from '@/theme/colors';
 
 const DRAFT_KEY = 'zenkar.draft.newOrder';
@@ -47,6 +48,9 @@ const isEmpty = (d: Draft) => !d.customer && d.lines.length === 0 && !d.notes &&
 export default function NewOrderScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  // Edge-to-edge: Android doesn't resize for the keyboard, so make room ourselves
+  const keyboard = useKeyboardHeight();
+  const barBottom = keyboard > 0 ? keyboard : 0;
   const create = useCreateOrder();
   const defaultAccountId = useDefaultAccountId();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -165,7 +169,7 @@ export default function NewOrderScreen() {
     <>
       <Stack.Screen options={{ title: 'New order' }} />
       <ScreenContainer>
-        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom }]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom + keyboard }]} keyboardShouldPersistTaps="handled">
           {restored && (
             <View style={styles.restored}>
               <Text style={styles.restoredText}>Unsaved draft restored.</Text>
@@ -242,7 +246,7 @@ export default function NewOrderScreen() {
           </View>
         </ScrollView>
 
-        <View style={[styles.bottomBar, { paddingBottom: 12 + insets.bottom }]}>
+        <View style={[styles.bottomBar, { bottom: barBottom, paddingBottom: keyboard > 0 ? 12 : 12 + insets.bottom }]}>
           <View style={{ flex: 1 }}>
             <Text style={styles.muted}>Total {formatINR(total)}</Text>
             <Text style={[styles.balance, balance <= 0 && total > 0 && { color: '#15803d' }]}>

@@ -64,6 +64,7 @@ export function RecordPaymentSheet({ order, visible, onClose }: { order: Order; 
     <Sheet
       visible={visible}
       onClose={onClose}
+      scrollable
       title="Record payment"
       subtitle={
         <Text style={styles.subtitle}>
