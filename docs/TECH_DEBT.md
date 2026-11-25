@@ -26,6 +26,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | BE-04 mitigated (warn, never block) · found OPS-01 (server JWT secret, deferred) | Local `backend/.env` got a fresh random secret. Decision: keep deployments running as before |
 | 2026-11-25 | Fixed ORD-01, ORD-02, ORD-05 | Production backend Docker image built and booted locally with the legacy secret: starts normally |
 | 2026-11-25 | Fixed ORD-03 | First schema change of this work: additive migration (nullable column + unique index) |
+| 2026-11-25 | Fixed BE-11 · added `GET /api/health` (public: API + DB check) | orders e2e 10/10 |
 
 ---
 
@@ -57,7 +58,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Check:** The comment "runs outside the current transaction" is gone, and `customersService.create` receives `tx`.
 
 #### BE-11 · Creating an order item with an unlisted product (`productId: 0`) crashes; 14 e2e tests fail
-- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=BE-11`). Chose "reject": an unknown product name now gets a clear 400 ("Product "X" does not exist. Select it from the list or create it first.") instead of a 500, matching the web's strict product selection (its "+ Create" opens the product form, which sets a category). Matching an existing product by name still works. `orders.e2e` now uses a real fixture product: 10/10 pass (was 1/10), including close-with-write-off. `strict_orders`: 19/21 (was 16/21); the remaining 2 are rule questions in BE-15. **App brief:** the order form must create products through the product form, never by free-typed name. · **Found:** 2026-11-25
 - **Where:** `backend/src/orders/orders.service.ts` `processItems` → `tx.product.create(...)` without `category`
 - **Problem:** `Product.category` is now required, but the on-the-fly product creation path doesn't set one → `PrismaClientValidationError: Argument category is missing` (500). The web form blocks unlisted products, so users likely don't hit it, but `test/orders.e2e-spec.ts` and `test/strict_orders.e2e-spec.ts` fail 14/31 tests because of it (identical before and after the BE-01 change).
 - **Fix:** Either assign a default "Uncategorised" category or reject unlisted products with a 400; update the e2e tests accordingly.
@@ -100,6 +101,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Status:** 🔴 Open · **Found:** 2026-11-25
 - **Problems:** `test/contacts.e2e-spec.ts` expects `GET /contacts` to return an array, but it returns paginated `{ data, meta }` (2 failures). `test/robustness.e2e-spec.ts` setup creates a product category with a fixed name and crashes with a unique-constraint error once that name exists in the DB from an earlier run (whole suite fails). Also see BE-11 for orders/strict_orders/inventory-flow.
 - **Fix:** Update assertions to `response.body.data`; use unique names (timestamp suffix) or upsert in test setup; ideally run e2e against a throwaway DB, not the dev DB.
+- **Update 2026-11-25:** fixed format drift in `strict_orders` (uppercase status enum, paginated contacts, longer advance note) and `orders.e2e` (uppercase status, E.164 phone). **Still open, needs a decision (code or test is wrong?):** (1) `strict_orders` expects creating a *contact without a phone* to be rejected; the API allows it. (2) It expects a *customer name shorter than 6 characters* to be rejected; the API allows it. (3) `inventory-flow.e2e-spec.ts` tests an `isInventoryTracked` product flag that no longer exists anywhere in the code; delete or rewrite the suite. (4) `contacts.e2e` / `robustness.e2e` as above.
 - **Check:** `cd backend && npx jest --config ./test/jest-e2e.json --runInBand` → all suites pass on a DB that already ran them once.
 
 ### P2: Security

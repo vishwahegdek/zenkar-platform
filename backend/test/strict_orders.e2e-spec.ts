@@ -83,9 +83,11 @@ describe('Strict Order Module (E2E)', () => {
     it('should list contacts and verify', async () => {
       const res = await request(app.getHttpServer())
         .get('/contacts')
+        .query({ query: 'Valid Contact' })
         .set('Authorization', `Bearer ${authToken}`)
         .expect(200);
-      const item = res.body.find((c) => c.id === createdContactId);
+      // Paginated response: { data, meta }
+      const item = res.body.data.find((c) => c.id === createdContactId);
       expect(item).toBeDefined();
       expect(item.name).toBe('Valid Contact');
     });
@@ -235,7 +237,7 @@ describe('Strict Order Module (E2E)', () => {
         .expect(201)
         .expect((res) => {
           expect(res.body.customer.name).not.toBe('Should Be Ignored'); // Verify ignore
-          expect(res.body.status).toBe('enquired'); // Verify default
+          expect(res.body.status).toBe('ENQUIRED'); // Verify default (enum, uppercase)
         });
     });
 
@@ -286,7 +288,7 @@ describe('Strict Order Module (E2E)', () => {
       expect(res.body.payments).toBeDefined();
       expect(res.body.payments.length).toBeGreaterThan(0);
       expect(Number(res.body.payments[0].amount)).toBe(50);
-      expect(res.body.payments[0].note).toBe('Initial Advance');
+      expect(res.body.payments[0].note).toMatch(/^Initial Advance/); // 'Initial Advance for Order #<id>'
     });
   });
 

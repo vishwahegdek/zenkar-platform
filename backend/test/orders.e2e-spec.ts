@@ -2,11 +2,14 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { AppModule } from './../src/app.module';
+import { PrismaService } from './../src/prisma/prisma.service';
 
 describe('OrdersSystem (e2e)', () => {
   let app: INestApplication;
   let createdOrderId: number;
   let authToken: string;
+  // Orders must reference an existing product (products need a category) [BE-11]
+  let testProductId: number;
 
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
@@ -24,6 +27,25 @@ describe('OrdersSystem (e2e)', () => {
       .post('/auth/login')
       .send({ username: 'admin', password: 'admin123' });
     authToken = loginRes.body.access_token;
+
+    const prisma = app.get(PrismaService);
+    const category =
+      (await prisma.productCategory.findFirst()) ??
+      (await prisma.productCategory.create({
+        data: { name: 'E2E Test Category' },
+      }));
+    const product =
+      (await prisma.product.findFirst({
+        where: { name: 'E2E Order Test Product' },
+      })) ??
+      (await prisma.product.create({
+        data: {
+          name: 'E2E Order Test Product',
+          defaultUnitPrice: 100,
+          categoryId: category.id,
+        },
+      }));
+    testProductId = product.id;
   });
 
   afterAll(async () => {
@@ -47,7 +69,7 @@ describe('OrdersSystem (e2e)', () => {
       orderDate: '2025-10-01',
       items: [
         {
-          productId: 0, // Added for Strict Validation (Ad-hoc)
+          productId: testProductId,
           productName: 'Teak Wood Coffee Table',
           description: '3x3 feet with glass top',
           quantity: 1,
@@ -116,7 +138,7 @@ describe('OrdersSystem (e2e)', () => {
       .set('Authorization', `Bearer ${authToken}`)
       .expect(200);
 
-    expect(response.body.status).toBe('closed');
+    expect(response.body.status).toBe('CLOSED'); // enum, uppercase
     expect(Number(response.body.remainingBalance)).toBe(0);
     expect(Number(response.body.discount)).toBe(5000);
   });
@@ -135,7 +157,7 @@ describe('OrdersSystem (e2e)', () => {
     const items: any[] = [];
     for (let i = 0; i < 20; i++) {
       items.push({
-        productId: 0,
+        productId: testProductId,
         productName: `Bulk Item ${i}`,
         quantity: 1,
         unitPrice: 100,
@@ -208,7 +230,7 @@ describe('OrdersSystem (e2e)', () => {
 
     // Verify order is linked to a NEW customer (Name comes from Contact)
     expect(response.body.customer.name).toBe('Contact For Order');
-    expect(response.body.customer.phone).toBe('5555555555');
+    expect(response.body.customer.phone).toBe('+915555555555'); // stored as E.164
     expect(response.body.customer.contactId).toBe(contactId);
     expect(response.body.customerId).not.toBe(0);
   });
@@ -236,7 +258,7 @@ describe('OrdersSystem (e2e)', () => {
         paymentMethod: 'CASH',
         items: [
           {
-            productId: 0,
+            productId: testProductId,
             productName: 'Item A',
             quantity: 1,
             unitPrice: 500,
@@ -273,7 +295,7 @@ describe('OrdersSystem (e2e)', () => {
         paymentMethod: 'CASH',
         items: [
           {
-            productId: 0,
+            productId: testProductId,
             productName: 'Quick Item',
             quantity: 1,
             unitPrice: 200,

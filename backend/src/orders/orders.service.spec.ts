@@ -176,37 +176,44 @@ describe('OrdersService', () => {
       });
     });
 
-    it('should create new product with description as notes if productId is 0', async () => {
-      const dto = {
-        customerId: 1,
-        items: [
-          {
-            productId: 0,
-            productName: 'New Prod',
-            unitPrice: 100,
-            description: 'Note mapped from desc',
-          },
-        ],
-      };
-      const createdOrder = { id: 3, payments: [] };
-
+    it('rejects an unknown product name with a clear 400 instead of crashing [BE-11]', async () => {
       mockPrismaService.product.findFirst.mockResolvedValue(null);
-      mockPrismaService.product.create.mockResolvedValue({
+
+      await expect(
+        service.create({
+          customerId: 1,
+          items: [{ productId: 0, productName: 'New Prod', unitPrice: 100 }],
+        } as any),
+      ).rejects.toThrow(
+        'Product "New Prod" does not exist. Select it from the list or create it first.',
+      );
+      expect(mockPrismaService.product.create).not.toHaveBeenCalled();
+      expect(mockPrismaService.order.create).not.toHaveBeenCalled();
+    });
+
+    it('uses the existing product when only a matching name is sent', async () => {
+      const createdOrder = { id: 3, payments: [] };
+      mockPrismaService.product.findFirst.mockResolvedValue({
         id: 88,
-        name: 'New Prod',
+        name: 'Teak Door',
       });
       mockPrismaService.order.create.mockResolvedValue(createdOrder);
       mockPrismaService.order.findUnique.mockResolvedValue(createdOrder);
 
-      await service.create(dto as any);
+      await service.create({
+        customerId: 1,
+        items: [{ productName: 'teak door', unitPrice: 100, quantity: 1 }],
+      } as any);
 
-      expect(mockPrismaService.product.create).toHaveBeenCalledWith({
-        data: {
-          name: 'New Prod',
-          defaultUnitPrice: 100,
-          notes: 'Note mapped from desc',
-        },
-      });
+      expect(mockPrismaService.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            items: {
+              create: [expect.objectContaining({ productId: 88 })],
+            },
+          }),
+        }),
+      );
     });
 
     it('records revenue and advance payment ledger entries inside the order transaction [BE-01]', async () => {

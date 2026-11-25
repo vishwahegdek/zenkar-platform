@@ -453,7 +453,7 @@ export class OrdersService implements OnModuleInit {
       let productId = item.productId;
       const productName = item.productName;
 
-      // If no ID but has name, find or create product
+      // If no ID but has name, use the existing product with that name
       if (!productId && productName) {
         const existing = await tx.product.findFirst({
           where: { name: { equals: productName, mode: 'insensitive' } },
@@ -462,14 +462,12 @@ export class OrdersService implements OnModuleInit {
         if (existing) {
           productId = existing.id;
         } else {
-          const newProduct = await tx.product.create({
-            data: {
-              name: productName,
-              defaultUnitPrice: item.unitPrice || 0,
-              notes: item.description || null,
-            },
-          });
-          productId = newProduct.id;
+          // Products need a category, which an order line doesn't carry. Creating one here used
+          // to crash with a 500 (Prisma: "Argument category is missing"). Clients must pick an
+          // existing product or create it first (the web's "+ Create" product form does). [BE-11]
+          throw new BadRequestException(
+            `Product "${productName}" does not exist. Select it from the list or create it first.`,
+          );
         }
       }
       processed.push({
