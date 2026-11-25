@@ -43,7 +43,11 @@ export class ContactsController {
     // Universal Access: If userId param provided, filter by it. If not, return ALL.
     // We do NOT default to req.user.userId anymore.
     const targetUserId = userId ? Number(userId) : undefined;
-    return this.contactsService.findAll(targetUserId, { search: query, page, limit });
+    return this.contactsService.findAll(targetUserId, {
+      search: query,
+      page,
+      limit,
+    });
   }
 
   @Patch(':id')

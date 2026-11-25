@@ -46,7 +46,7 @@ export class UsersService {
   async getSettings(userId: number) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { preferences: true }
+      select: { preferences: true },
     });
     return user?.preferences || {};
   }
@@ -55,7 +55,7 @@ export class UsersService {
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: { preferences },
-      select: { preferences: true }
+      select: { preferences: true },
     });
     return user.preferences;
   }
