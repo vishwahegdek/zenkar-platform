@@ -26,11 +26,6 @@ export class ContactsController {
     return this.contactsService.create(req.user.userId, body);
   }
 
-  @Post('import')
-  import(@Request() req, @Body('accessToken') accessToken: string) {
-    return this.contactsService.importContacts(req.user.userId, accessToken);
-  }
-
   @Get()
   @ApiQuery({ name: 'userId', required: false })
   findAll(

@@ -87,7 +87,6 @@ describe('Production System (e2e)', () => {
       .send({
         name: 'Prod Test Client',
         phone: '9988009988',
-        skipGoogleSync: true,
       })
       .expect(201);
     contactId = res.body.id;

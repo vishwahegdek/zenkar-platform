@@ -22,6 +22,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Fixed BE-01, BE-02, BE-03, ORD-15 · found BE-11, BE-12 | Step 2 (backend readiness) of `docs/ANDROID_ROADMAP.md` |
 | 2026-11-25 | Decision: contacts written on the phone, not via server-side Google sync | Items BE-13 [API], MOB-10 [App brief] |
 | 2026-11-25 | Fixed BE-12, EXP-01; LAB-01 (API + web) | Expenses/labour/purchases ledger now transactional |
+| 2026-11-25 | Fixed BE-13 (full Google sync removal) · found BE-14, BE-15 | |
 
 ---
 
@@ -66,7 +67,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Check:** every `ledgerService.recordDoubleEntry(` / `deleteEntriesForSource(` call in those files passes a `tx` argument.
 
 #### BE-13 · Remove server-side Google Contacts sync; customer creation must not depend on it
-- **Status:** 🔴 Open · **Found:** 2026-11-25 · **Tag:** [API] · *(decision: contacts are written on the phone instead, see MOB-10)*
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=BE-13`). User chose full removal now (2026-11-25), accepting that the web loses Google import/push until the app ships MOB-10. Removed: Google OAuth routes (`/auth/google*`), `ContactsSyncService` (hourly *import* of Google contacts into the app, which this item originally missed), push-to-Google on contact create/update, `POST /contacts/import`, the "Google account not linked" 403 on contact create/edit, `GOOGLE_SYNC_REQUIRED` on customer create/update, `skipGoogleSync` everywhere, web Connect/Sync/status UI and retry prompts, and deps `googleapis`, `passport-google-oauth20`, `@types/passport-google-oauth20`, `gcp-metadata`. **Behaviour change:** a customer with a valid phone is now *always* linked to a Contact (found by formatted phone or created); previously "save without sync" created the customer with no contact. **Left in place:** DB columns `users.google_refresh_token`, `users.last_sync_at`, `contacts.google_id` → BE-14. **Ops:** `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` / callback env vars on the servers are now unused; the OAuth client in Google Cloud Console can be deleted. · **Found:** 2026-11-25 · **Tag:** [API] · *(decision: contacts are written on the phone instead, see MOB-10)*
 - **Where:** `backend/src/customers/customers.service.ts` (throws `GOOGLE_SYNC_REQUIRED` / 424 at ~L74 on create and ~L260 on the "upgrade local customer" path), `backend/src/contacts/contacts-sync.service.ts`, `backend/src/auth/google.strategy.ts` + `google.guard.ts`, deps `googleapis`, `passport-google-oauth20`, `@types/passport-google-oauth20`; `skipGoogleSync` flags in DTOs, `orders.service.ts`, `frontend/src/pages/CustomerForm.jsx`, `QuickSale.jsx`
 - **Problem:** Creating a customer with a phone number fails with `GOOGLE_SYNC_REQUIRED` unless the user linked Google or `skipGoogleSync` is set. The web handles it by catching the error, showing a confirm dialog and retrying with `skipGoogleSync: true`. The Android app shouldn't need to know about this flag.
 - **Fix:** Creating a customer just saves the record (plus the Contact row for dedupe by formatted phone). Delete the Google sync code, the OAuth strategy and the dependencies; drop `skipGoogleSync` from DTOs and web callers. Check the `googleRefreshToken` user column before dropping it in a migration.
@@ -85,6 +86,18 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Problem:** Entries dated on/before a labourer's last settlement were skipped with `continue`, and the API still returned `{ success: true }`, so the screen said "Updated Successfully!" for data that wasn't saved.
 - **Fix:** The API returns `{ success: true, skipped: [labourerIds] }`; the web shows which labourers weren't saved. **App brief:** the Android daily-entry screen must show the same, ideally locking settled rows before the user types.
 - **Check:** unit test `reports labourers skipped because the date is inside a settled period`.
+
+#### BE-14 · Drop unused Google columns
+- **Status:** 🔴 Open · **Found:** 2026-11-25 · *(follow-up to BE-13; destructive migration, needs explicit OK)*
+- **Where:** `backend/prisma/schema.prisma`: `User.googleRefreshToken`, `User.lastSyncAt`, `Contact.googleId`
+- **Fix:** Prisma migration dropping the columns once the Android app's contact writing (MOB-10) is live and nobody wants the Google mapping back.
+- **Check:** `grep -n "googleRefreshToken\|lastSyncAt\|googleId" backend/prisma/schema.prisma` → nothing.
+
+#### BE-15 · Stale / data-dependent e2e tests
+- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Problems:** `test/contacts.e2e-spec.ts` expects `GET /contacts` to return an array, but it returns paginated `{ data, meta }` (2 failures). `test/robustness.e2e-spec.ts` setup creates a product category with a fixed name and crashes with a unique-constraint error once that name exists in the DB from an earlier run (whole suite fails). Also see BE-11 for orders/strict_orders/inventory-flow.
+- **Fix:** Update assertions to `response.body.data`; use unique names (timestamp suffix) or upsert in test setup; ideally run e2e against a throwaway DB, not the dev DB.
+- **Check:** `cd backend && npx jest --config ./test/jest-e2e.json --runInBand` → all suites pass on a DB that already ran them once.
 
 ### P2: Security
 

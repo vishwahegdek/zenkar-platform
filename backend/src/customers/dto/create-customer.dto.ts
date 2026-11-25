@@ -26,11 +26,4 @@ export class CreateCustomerDto {
   @ApiPropertyOptional({ example: 1, description: 'Linked Contact ID' })
   @IsOptional()
   contactId?: number;
-
-  @ApiPropertyOptional({
-    example: false,
-    description: 'Skip Google Contact Sync',
-  })
-  @IsOptional()
-  skipGoogleSync?: boolean;
 }

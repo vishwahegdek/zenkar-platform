@@ -140,14 +140,6 @@ export class CreateOrderDto {
   isQuickSale?: boolean;
 
   @ApiPropertyOptional({
-    example: false,
-    description: 'Skip Google Contact Sync',
-  })
-  @IsOptional()
-  @IsBoolean()
-  skipGoogleSync?: boolean;
-
-  @ApiPropertyOptional({
     example: 'CASH',
     description: 'Optional payment method',
   })

@@ -1,9 +1,4 @@
-import {
-  Injectable,
-  BadRequestException,
-  HttpException,
-  HttpStatus,
-} from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { CreateCustomerDto } from './dto/create-customer.dto';
 import { UpdateCustomerDto } from './dto/update-customer.dto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -26,88 +21,21 @@ export class CustomersService {
       );
     }
 
-    // 2. Logic to Auto-Create/Find Contact if Phone is valid and ContactId is missing
-    /* 
-       User Rule: "We need to make sure hes created on Contact table and google cloud too 
-       if the user have provided valid phone number with 10 digits" 
-    */
+    // 2. A customer with a valid 10-digit phone is always linked to a Contact (found by
+    //    formatted phone, or created). Contacts are local only; the Android app writes them
+    //    to the phone's contact book (MOB-10). No Google dependency any more. [BE-13]
     if (!createCustomerDto.contactId && createCustomerDto.phone) {
-      // 3. Strict Validation & Normalization
-      // This throws BadRequest if invalid 10-digit number
+      // Throws BadRequest if not a valid 10-digit number
       const formattedPhone = this.contactsService.validateAndFormatPhone(
         createCustomerDto.phone,
       );
-
-      // Update DTO with formatted phone so it is saved correctly in Customer table too
       createCustomerDto.phone = formattedPhone;
-
-      // Check if contact already exists by strictly matching the formatted phone
-      let existingContact = await this.prisma.contact.findFirst({
-        where: {
-          userId,
-          // Check both phone column and phones relation
-          OR: [
-            { phone: formattedPhone },
-            { phones: { some: { phone: formattedPhone } } },
-          ],
-        },
-      });
-
-      if (!existingContact) {
-        // If skipping sync (either manually or after retry), skip Contact creation
-        if (createCustomerDto.skipGoogleSync) {
-          console.log(
-            'Skipping Google Sync for customer:',
-            createCustomerDto.name,
-          );
-        }
-        // If NOT skipping, check sync status AND Phone requirement
-        else {
-          // Rule: Google Sync requires a phone number (checked by validation above technically, but verify empty string case if validator allows?)
-          // Validator throws if not 10 digits, so empty string will throw there or here.
-
-          const user = await this.prisma.user.findUnique({
-            where: { id: userId },
-            select: { googleRefreshToken: true },
-          });
-          const isSynced = !!user?.googleRefreshToken;
-
-          if (!isSynced) {
-            throw new HttpException(
-              {
-                message: 'User is not synced with Google Contacts.',
-                code: 'GOOGLE_SYNC_REQUIRED',
-              },
-              HttpStatus.FAILED_DEPENDENCY,
-            );
-          }
-
-          // Proceed to create Contact (Create method will re-validate, which is fine)
-          try {
-            existingContact = await this.contactsService.create(userId, {
-              name: createCustomerDto.name || 'New Customer',
-              phone: formattedPhone, // Use validated phone
-              group: 'Customer',
-            });
-          } catch (error) {
-            if (
-              error instanceof HttpException ||
-              error.status === 403 ||
-              error.status === 502
-            ) {
-              throw new HttpException(
-                'Google Sync Failed: ' + error.message,
-                HttpStatus.FAILED_DEPENDENCY,
-              );
-            }
-            throw error;
-          }
-        }
-      }
-
-      if (existingContact) {
-        createCustomerDto.contactId = existingContact.id;
-      }
+      const contact = await this.findOrCreateContactForPhone(
+        userId,
+        createCustomerDto.name || 'New Customer',
+        formattedPhone,
+      );
+      createCustomerDto.contactId = contact.id;
     }
 
     // 3. Smart Selector Logic (Existing)
@@ -246,80 +174,48 @@ export class CustomersService {
   async update(id: number, updateCustomerDto: UpdateCustomerDto) {
     const customer = await this.prisma.customer.findUnique({ where: { id } });
 
-    // Upgrade Logic: If Local Customer (no contactId) and adding a Phone
-    // console.log(`[UpgradeCheck] ID: ${id}, HasContact: ${!!customer?.contactId}, PhoneInPayload: ${updateCustomerDto.phone}, SkipSync: ${updateCustomerDto.skipGoogleSync}`);
-
+    // Upgrade: a local customer (no contact) that gets a phone is linked to a Contact. [BE-13]
     if (customer && !customer.contactId && updateCustomerDto.phone) {
-      // Validate
       const formattedPhone = this.contactsService.validateAndFormatPhone(
         updateCustomerDto.phone,
       );
       updateCustomerDto.phone = formattedPhone;
-
-      const userId = customer.userId;
-      if (!userId) {
-        console.warn(`[UpgradeAborted] Customer ${id} has no userId.`);
-        // Cannot upgrade if no owner
-        return this.prisma.customer.update({
-          where: { id },
-          data: updateCustomerDto,
-        });
-      }
-
-      // Check Sync (similar to create logic)
-      // Note: skipGoogleSync might be present if added to UpdateCustomerDto (mapped types)
-      // Since UpdateCustomerDto extends Partial(CreateCustomerDto), it should be there.
-      if (!updateCustomerDto.skipGoogleSync) {
-        const user = await this.prisma.user.findUnique({
-          where: { id: userId },
-          select: { googleRefreshToken: true },
-        });
-        const isSynced = !!user?.googleRefreshToken;
-
-        if (!isSynced) {
-          console.warn(`[UpgradeFailed] User ${userId} not synced.`);
-          throw new HttpException(
-            {
-              message:
-                'Google Sync requires authentication. Cannot upgrade local customer without sync.',
-              code: 'GOOGLE_SYNC_REQUIRED',
-            },
-            HttpStatus.FAILED_DEPENDENCY,
-          );
-        }
-
-        // Attempt Create Contact
-        try {
-          // console.log(`[UpgradeExectuting] Creating contact for User ${userId}, Phone: ${formattedPhone}`);
-          const newContact = await this.contactsService.create(userId, {
-            name: updateCustomerDto.name || customer.name || 'Customer',
-            phone: formattedPhone,
-            group: 'Customer',
-          });
-
-          // Link!
-          // console.log(`[UpgradeSuccess] Linked to Contact ${newContact.id}`);
-          updateCustomerDto.contactId = newContact.id;
-        } catch (error) {
-          console.error('[UpgradeError] Sync/Create failed:', error);
-          if (
-            error instanceof HttpException ||
-            error.status === 403 ||
-            error.status === 502
-          ) {
-            throw new HttpException(
-              'Google Sync Failed during upgrade: ' + error.message,
-              HttpStatus.FAILED_DEPENDENCY,
-            );
-          }
-          throw error;
-        }
+      if (customer.userId) {
+        const contact = await this.findOrCreateContactForPhone(
+          customer.userId,
+          updateCustomerDto.name || customer.name || 'Customer',
+          formattedPhone,
+        );
+        updateCustomerDto.contactId = contact.id;
       }
     }
 
     return this.prisma.customer.update({
       where: { id },
       data: updateCustomerDto,
+    });
+  }
+
+  /** Find this user's contact by formatted phone (phone column or phones relation), or create it. */
+  private async findOrCreateContactForPhone(
+    userId: number,
+    name: string,
+    formattedPhone: string,
+  ) {
+    const existing = await this.prisma.contact.findFirst({
+      where: {
+        userId,
+        OR: [
+          { phone: formattedPhone },
+          { phones: { some: { phone: formattedPhone } } },
+        ],
+      },
+    });
+    if (existing) return existing;
+    return this.contactsService.create(userId, {
+      name,
+      phone: formattedPhone,
+      group: 'Customer',
     });
   }
 

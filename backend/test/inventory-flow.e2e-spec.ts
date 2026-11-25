@@ -29,13 +29,6 @@ describe('Inventory Flow (e2e)', () => {
       .post('/auth/login')
       .send({ username: 'admin', password: 'admin123' });
     authToken = loginRes.body.access_token;
-    
-    // Mock Google Token for Contacts Service
-    const prisma = app.get(PrismaService);
-    await prisma.user.update({
-        where: { username: 'admin' },
-        data: { googleRefreshToken: 'MOCK_TOKEN' }
-    });
   });
 
   afterAll(async () => {

@@ -113,13 +113,11 @@ export class OrdersService implements OnModuleInit {
     delete orderData.customerPhone;
     delete orderData.customerAddress;
     delete orderData.advanceAmount;
-    delete orderData.skipGoogleSync;
     delete orderData.paymentAccountId;
 
-    // Quick sale with a new named customer: create the customer BEFORE the order transaction.
-    // CustomersService may call the Google Contacts API, and an external call must not run inside
-    // a DB transaction (it can exceed Prisma's interactive-transaction timeout). If the order then
-    // fails, the customer simply remains as a normal customer record. [BE-03]
+    // Quick sale with a new named customer: create the customer BEFORE the order transaction,
+    // because CustomersService uses its own client (not `tx`). If the order then fails, the
+    // customer simply remains as a normal customer record. [BE-03]
     let implicitCustomerId: number | undefined;
     const isImplicitCustomerCreation =
       isQuickSale &&
@@ -136,7 +134,6 @@ export class OrdersService implements OnModuleInit {
         {
           name: createOrderDto.customerName!,
           phone: createOrderDto.customerPhone,
-          skipGoogleSync: createOrderDto.skipGoogleSync,
         },
         userId,
       );
@@ -652,7 +649,6 @@ export class OrdersService implements OnModuleInit {
     delete orderData.customerName;
     delete orderData.customerPhone;
     delete orderData.customerAddress;
-    delete orderData.skipGoogleSync;
     delete orderData.paymentAccountId;
 
     const result = await this.prisma.$transaction(async (tx) => {

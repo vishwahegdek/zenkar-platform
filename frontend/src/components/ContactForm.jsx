@@ -68,7 +68,7 @@ export default function ContactForm({ initialData, onSuccess, onCancel, isModal 
     }, 
     onSuccess: (data) => {
       queryClient.invalidateQueries(['contacts']);
-      toast.success('Contact added & Synced to Google');
+      toast.success('Contact added');
       if (onSuccess) onSuccess(data);
     },
     onError: (error) => {
@@ -87,7 +87,7 @@ export default function ContactForm({ initialData, onSuccess, onCancel, isModal 
     },
     onSuccess: (data) => {
         queryClient.invalidateQueries(['contacts']);
-        toast.success('Contact updated & Synced to Google');
+        toast.success('Contact updated');
         if (onSuccess) onSuccess(data);
     },
     onError: (error) => {

@@ -222,7 +222,7 @@ export default function QuickSale() {
                 unitPrice: Number(i.unitPrice),
                 lineTotal: Number(i.lineTotal)
             })),
-            ...options // Merge options like skipGoogleSync
+            ...options
         };
 
         console.log("Starting Quick Sale Save...", payload);
@@ -235,25 +235,6 @@ export default function QuickSale() {
     } catch (err) {
         console.error("Save Failed:", err);
         
-        // Handle Google Sync Failure (424) for Implicit Creation
-        if (err.response?.status === 424) {
-             const isSyncError = err.response?.data?.message?.includes('Google Sync Failed');
-             const isPhoneError = err.response?.data?.message?.includes('Google Sync requires a phone number');
-
-             let message = "You are not synced with Google. This customer will be saved locally without a contact link.\n\nProceed?";
-             if (isSyncError) {
-                 message = "Google Contact Sync failed for new customer.\n\nDo you want to save locally without syncing?";
-             } else if (isPhoneError) {
-                 message = "Phone number is missing. Customer will be saved locally without Google Contact sync.\n\nProceed?";
-             }
-
-             if (window.confirm(message)) {
-                 // Retry with skipGoogleSync
-                 setIsSaving(false); // Reset to allow re-entry or just call directly
-                 await handleSave({ skipGoogleSync: true });
-                 return;
-             }
-        }
 
         toast.error('Failed to complete sale: ' + (err.response?.data?.message || err.message));
     } finally {

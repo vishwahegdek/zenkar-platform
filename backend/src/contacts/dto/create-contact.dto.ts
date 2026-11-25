@@ -22,8 +22,4 @@ export class CreateContactDto {
   @IsOptional()
   @IsString()
   group?: string;
-
-  @ApiPropertyOptional({ example: false, description: 'Skip Google Sync' })
-  @IsOptional()
-  skipGoogleSync?: boolean;
 }

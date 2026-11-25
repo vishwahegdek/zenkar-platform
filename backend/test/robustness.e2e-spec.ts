@@ -184,7 +184,6 @@ describe('Backend Robustness Tests (e2e)', () => {
         items: [
           { productId: productId, quantity: 2, unitPrice: 100, lineTotal: 200 },
         ],
-        skipGoogleSync: true,
       };
 
       await request(app.getHttpServer())
@@ -201,7 +200,6 @@ describe('Backend Robustness Tests (e2e)', () => {
         items: [
           { productId: productId, quantity: 1, unitPrice: 50, lineTotal: 50 },
         ],
-        skipGoogleSync: true,
         isQuickSale: true, // Required for implicit creation logic
       };
 
@@ -219,7 +217,6 @@ describe('Backend Robustness Tests (e2e)', () => {
       const payload = {
         customerId: customerId,
         items: [], // Empty array
-        skipGoogleSync: true,
       };
 
       await request(app.getHttpServer())
@@ -239,7 +236,6 @@ describe('Backend Robustness Tests (e2e)', () => {
           { amount: 20, method: 'CASH', note: 'Advance' },
           { amount: 30, method: 'UPI', note: 'Partial' },
         ],
-        skipGoogleSync: true,
       };
 
       const res = await request(app.getHttpServer())
@@ -261,7 +257,6 @@ describe('Backend Robustness Tests (e2e)', () => {
         ],
         advanceAmount: 50,
         paymentMethod: 'CASH', // Required if advanceAmount is present usually
-        skipGoogleSync: true,
       };
 
       await request(app.getHttpServer())
@@ -278,7 +273,6 @@ describe('Backend Robustness Tests (e2e)', () => {
           { productId: productId, quantity: 1, unitPrice: 100, lineTotal: 100 },
         ],
         payments: [{ amount: 20, method: 'INVALID_METHOD', note: 'Fail me' }],
-        skipGoogleSync: true,
       };
 
       // If validation is strictly checking Enums, this fails.
@@ -300,7 +294,6 @@ describe('Backend Robustness Tests (e2e)', () => {
         items: [
           { quantity: 2, unitPrice: 100 }, // Missing productId
         ],
-        skipGoogleSync: true,
       };
 
       await request(app.getHttpServer())
@@ -321,7 +314,6 @@ describe('Backend Robustness Tests (e2e)', () => {
             lineTotal: 9999 * 999999,
           },
         ],
-        skipGoogleSync: true,
       };
 
       await request(app.getHttpServer())

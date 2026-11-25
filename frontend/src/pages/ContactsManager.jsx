@@ -35,7 +35,6 @@ const formatDisplayPhone = (phone) => {
 export default function ContactsManager() {
   const { user } = useAuth();
   // Status state
-  const [syncStatus, setSyncStatus] = useState({ isConnected: false, lastSyncAt: null });
   const [editingContact, setEditingContact] = useState(null);
 
   const queryClient = useQueryClient();
@@ -84,37 +83,6 @@ export default function ContactsManager() {
 
   const contacts = data?.pages.flatMap(page => page.data || []) || [];
 
-  // Fetch Status on Mount
-  useEffect(() => {
-     if(user) {
-         api.get('/auth/google/status').then(res => setSyncStatus(res || { isConnected: false, lastSyncAt: null })).catch(console.error);
-     }
-  }, [user]);
-
-  const handleImport = () => {
-     if (!user || !user.id) return toast.error("User not found");
-     
-    const width = 500;
-    const height = 600;
-    const left = (window.screen.width - width) / 2;
-    const top = (window.screen.height - height) / 2;
-    
-    const popup = window.open(
-      `/api/auth/google?userId=${user.id}`,
-      'google_import',
-      `width=${width},height=${height},top=${top},left=${left}`
-    );
-    
-    // Poll to check if popup is closed, then refresh
-    const timer = setInterval(() => {
-        if (popup && popup.closed) {
-            clearInterval(timer);
-            api.get('/auth/google/status').then(res => setSyncStatus(res || { isConnected: false, lastSyncAt: null })).catch(console.error);
-            queryClient.invalidateQueries(['contacts']);
-            toast.success('Sync connection updated.');
-        }
-    }, 1000);
-  };
 
 
 
@@ -139,33 +107,11 @@ export default function ContactsManager() {
       setEditingContact(null);
   };
 
-  const handleSync = async () => {
-      const toastId = toast.loading('Syncing with Google...');
-      try {
-          const res = await api.post('/auth/google/sync', {});
-          if (res.success) {
-              setSyncStatus(prev => ({ ...prev, lastSyncAt: new Date().toISOString() }));
-              queryClient.invalidateQueries(['contacts']);
-              toast.success(`Synced. +${res.imported} contacts.`, { id: toastId });
-          }
-      } catch (error) {
-          console.error(error);
-          toast.error('Sync failed. Try reconnecting.', { id: toastId });
-      }
-  };
-
   return (
     <div className="max-w-6xl mx-auto p-4 md:p-8">
       <div className="flex flex-col md:flex-row justify-between items-center mb-6 gap-4">
         <div>
             {/* Header Removed */}
-            <p className="text-sm text-gray-500 mt-1">
-                {syncStatus.isConnected 
-                    ? <span className="text-green-600 font-medium">✅ Google Sync Active</span> 
-                    : <span className="text-red-500 font-medium">❌ Not Connected to Google</span>
-                }
-                {syncStatus.lastSyncAt && <span className="text-gray-400 ml-2">(Last sync: {new Date(syncStatus.lastSyncAt).toLocaleString()})</span>}
-            </p>
         </div>
         
         <div className="flex flex-wrap gap-2 items-center">
@@ -183,41 +129,9 @@ export default function ContactsManager() {
                 ))}
             </select>
 
-            {syncStatus.isConnected && (
-                <button
-                    onClick={handleSync}
-                    className="border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-4 py-2 rounded-lg font-medium flex items-center gap-2 shadow-sm transition-colors"
-                >
-                    🔁 Sync Now
-                </button>
-            )}
-
-            <button 
-            onClick={handleImport}
-            className={`border px-4 py-2 rounded-lg font-medium flex items-center gap-2 shadow-sm transition-colors ${
-                syncStatus.isConnected 
-                ? 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50' 
-                : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-            }`}
-            >
-            <span className="text-xl">☁️</span> 
-            {syncStatus.isConnected ? 'Reconnect' : 'Connect Google'}
-            </button>
         </div>
       </div>
       
-      {!syncStatus.isConnected && (
-          <div className="bg-amber-50 border-l-4 border-amber-500 p-4 mb-6">
-              <div className="flex">
-                  <div className="flex-shrink-0">⚠️</div>
-                  <div className="ml-3">
-                      <p className="text-sm text-amber-700">
-                          Google Sync is required to manage contacts. Please connect your Google account to Add or Edit contacts.
-                      </p>
-                  </div>
-              </div>
-          </div>
-      )}
 
       <div className="grid md:grid-cols-3 gap-6">
         {/* Form Section */}
@@ -232,9 +146,6 @@ export default function ContactsManager() {
                     // toast handled in ContactForm
                 }}
                 onCancel={() => setEditingContact(null)}
-                // Pass sync status if needed? ContactForm uses checkGoogleAuth internally but we can enforce local disabled state if we want.
-                // Actually ContactForm does its own check. But ContactsManager has `syncStatus` state already.
-                // Let's stick to ContactForm logic.
              />
           </div>
         </div>
@@ -293,7 +204,6 @@ export default function ContactsManager() {
                     </div>
                     <div className="flex gap-2">
                         <button
-                          disabled={!syncStatus.isConnected}
                           onClick={() => handleEdit(contact)}
                           className="text-indigo-600 hover:text-indigo-800 text-sm font-medium disabled:text-gray-300"
                         >

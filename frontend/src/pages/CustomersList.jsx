@@ -70,28 +70,6 @@ export default function CustomersList() {
     }
   };
 
-  const handleImport = () => {
-    const width = 500;
-    const height = 600;
-    const left = (window.screen.width - width) / 2;
-    const top = (window.screen.height - height) / 2;
-    
-    const popup = window.open(
-      '/api/auth/google',
-      'google_import',
-      `width=${width},height=${height},top=${top},left=${left}`
-    );
-    
-    // Poll to check if popup is closed, then refresh
-    const timer = setInterval(() => {
-        if (popup && popup.closed) {
-            clearInterval(timer);
-            queryClient.invalidateQueries(['customers']);
-            toast.success('Import process finished. Refreshing list...');
-        }
-    }, 1000);
-  };
-
   return (
     <div className="space-y-6 pb-20 md:pb-0">
       <div className="flex flex-col md:flex-row justify-end items-start md:items-center gap-4 px-4 md:px-0">
