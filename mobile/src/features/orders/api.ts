@@ -77,3 +77,13 @@ export function useUpdateDiscount(orderId: string) {
     onSuccess: invalidate,
   });
 }
+
+/** Create an order (New order or Quick Sale). One Idempotency-Key per form: retries never duplicate. */
+export function useCreateOrder() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ body, idempotencyKey }: { body: Record<string, unknown>; idempotencyKey: string }) =>
+      api.post<Order>('/orders', body, { headers: { 'Idempotency-Key': idempotencyKey } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['orders', 'list'] }),
+  });
+}

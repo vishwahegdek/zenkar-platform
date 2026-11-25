@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Sheet } from '@/components/ui/Sheet';
-import { usePaymentAccounts } from '@/features/accounts/usePaymentAccounts';
+import { AccountPicker, useDefaultAccountId } from '@/features/accounts/AccountPicker';
 import { ApiError } from '@/lib/api';
 import { formatINR, formatShortDate } from '@/lib/format';
 import { colors } from '@/theme/colors';
@@ -16,11 +16,10 @@ const sameDay = (a: Date, b: Date) => toYMD(a) === toYMD(b);
 /** Record a payment against an order: amount, account (Cash / bank), date, note. */
 export function RecordPaymentSheet({ order, visible, onClose }: { order: Order; visible: boolean; onClose: () => void }) {
   const balance = Math.max(0, Number(order.remainingBalance || 0));
-  const accounts = usePaymentAccounts();
+  const defaultAccountId = useDefaultAccountId();
   const addPayment = useAddPayment(String(order.id));
   const [amountText, setAmountText] = useState('');
   const [accountId, setAccountId] = useState<number | null>(null);
-  const [showMore, setShowMore] = useState(false);
   const [date, setDate] = useState(new Date());
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -32,18 +31,12 @@ export function RecordPaymentSheet({ order, visible, onClose }: { order: Order; 
     setDate(new Date());
     setNote('');
     setError(null);
-    setShowMore(false);
-    setAccountId(accounts.quick.find((a) => a.subType === 'CASH')?.id ?? accounts.quick[0]?.id ?? null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, accounts.quick.length]);
+    setAccountId(defaultAccountId);
+  }, [visible, defaultAccountId]);
 
   const amount = Number(amountText.replace(/[^\d.]/g, '')) || 0;
   const after = balance - amount;
   const canSave = amount > 0 && accountId !== null && !addPayment.isPending;
-  const visibleAccounts = useMemo(
-    () => (showMore ? [...accounts.quick, ...accounts.more] : accounts.quick),
-    [showMore, accounts.quick, accounts.more],
-  );
 
   const pickDate = () =>
     DateTimePickerAndroid.open({
@@ -103,33 +96,7 @@ export function RecordPaymentSheet({ order, visible, onClose }: { order: Order; 
 
       <View style={styles.field}>
         <Text style={styles.label}>Account</Text>
-        {accounts.isLoading ? (
-          <ActivityIndicator color={colors.primary} />
-        ) : (
-          <View style={styles.accounts} accessibilityRole="radiogroup">
-            {visibleAccounts.map((a) => {
-              const selected = a.id === accountId;
-              return (
-                <Pressable
-                  key={a.id}
-                  onPress={() => setAccountId(a.id)}
-                  style={[styles.account, selected && styles.accountSelected]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: selected }}
-                >
-                  <Text style={[styles.accountText, selected && styles.accountTextSelected]} numberOfLines={1}>
-                    {a.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-            {!showMore && accounts.more.length > 0 && (
-              <Pressable onPress={() => setShowMore(true)} style={styles.account} accessibilityRole="button">
-                <Text style={styles.accountText}>More…</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
+        <AccountPicker value={accountId} onChange={setAccountId} />
       </View>
 
       <View style={styles.twoCols}>
@@ -208,11 +175,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   chip: { height: 36, paddingHorizontal: 12, borderRadius: 18, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, justifyContent: 'center' },
   chipText: { fontSize: 13, fontWeight: '500', color: '#374151' },
-  accounts: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  account: { minHeight: 48, minWidth: 96, paddingHorizontal: 14, borderRadius: 12, borderWidth: 1, borderColor: '#d1d5db', alignItems: 'center', justifyContent: 'center' },
-  accountSelected: { borderWidth: 2, borderColor: colors.primary, backgroundColor: '#eff6ff' },
-  accountText: { fontSize: 14, fontWeight: '500', color: '#374151' },
-  accountTextSelected: { color: '#1d4ed8' },
   twoCols: { flexDirection: 'row', gap: 10 },
   input: { height: 48, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 12, paddingHorizontal: 14, justifyContent: 'center' },
   inputText: { fontSize: 15, color: colors.text },

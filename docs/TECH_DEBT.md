@@ -266,8 +266,8 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 | ORD-04 | [API] | Status changes from the list via inline `<select>` per row; one mis-tap changes status; CLOSED writes off the balance behind just `window.confirm`; mutation has no error/success toast | `OrdersList.jsx` `StatusSelect` | 🔴 Open. A derived `allowedStatusChanges` was added then **reverted 2026-11-25 at the owner's request** (commit 17a1d68): statuses stay as they were | Server enforces allowed status transitions; no inline status select in list UIs |
 | ORD-05 | [API] | Search not URL-encoded (`&search=${...}`), breaks on `&`, `#`, `+` | `OrdersList.jsx` `queryFn` | ✅ Fixed 2026-11-25 (`git log --grep=ORD-05`): `api.get('/orders', { params })` | `grep -n 'search=\${' frontend/src/pages/OrdersList.jsx` → nothing |
 | ORD-06 | [API] | Two overlapping status systems (order `status` DELIVERED vs `deliveryStatus` FULLY_DELIVERED); "Delivered" filter merges both | `OrdersList.jsx`, Prisma `Order` | 🔴 Open. A derived 8-stage `stage` field was added then **reverted 2026-11-25 at the owner's request** (commit 17a1d68): keep the existing status + delivery status as they are | API exposes one derived `stage` field used by clients |
-| ORD-07 | [App brief] | After save, user lands on the list, not the order; unused `createdOrderId` "New → Edit" logic | `OrderForm.jsx` | 🔴 Open | App: save navigates to the order details |
-| ORD-08 | [App brief] | No unsaved-changes protection; estimator round-trip relies on `location.state`; a refresh loses the form | `OrderForm.jsx` | 🔴 Open | App: drafts auto-saved and restored |
+| ORD-07 | [App brief] | After save, user lands on the list, not the order; unused `createdOrderId` "New → Edit" logic | `OrderForm.jsx` | ✅ Done in the app 2026-11-25: New order and Quick Sale open the saved order (web unchanged) | App: save navigates to the order details |
+| ORD-08 | [App brief] | No unsaved-changes protection; estimator round-trip relies on `location.state`; a refresh loses the form | `OrderForm.jsx` | ✅ Done in the app 2026-11-25: New order auto-saves a draft (incl. its Idempotency-Key) and offers it back with Discard (web unchanged) | App: drafts auto-saved and restored |
 | ORD-09 | [App brief] | `toLocaleString()` without `'en-IN'`; Balance red even at ₹0 | `OrdersList.jsx`, `OrderDetails.jsx`, `OrderItemsTable.jsx` | 🔴 Open | Shared `formatINR()` used everywhere |
 | ORD-10 | [App brief] | No chip counts, sorting, date-range filter, order date on mobile cards, or outstanding-balance summary | `OrdersList.jsx` | 🔴 Open | App list has counts, sort, date range, outstanding total |
 | ORD-11 | [App brief] | Mixed feedback: `alert()` for missing phone in WhatsApp share, `window.confirm`, toasts | `OrderDetails.jsx` `handleWhatsAppShare` | 🔴 Open | App uses toasts + confirm sheets only |
@@ -288,3 +288,15 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
   - **Account matters:** the contact must land in the phone's **Google account** so Android's own sync uploads it to Google Contacts. A device-only account never reaches the cloud. Safe default: open the native "add contact" form pre-filled (it saves to the default account and the user sees it). Only switch to a silent write after confirming which account it targets.
   - Creating the customer must never fail or block because of the contact write (permission denied, or contact already present).
 - **Check:** On a test phone, creating a customer adds them once to the Google-account contacts and they appear in contacts.google.com after sync; creating the same phone number again adds no duplicate.
+
+#### MOB-11 · App: attach / run an estimate for an order line
+- **Status:** 🔴 Open · **Found:** 2026-11-25 (deferred from the first Orders release)
+- **What:** The web opens the wood estimator when a Doors & Frames / Furniture product is added, and from an item's "Attach Estimate". The app copies a product's *saved* estimate onto the line (price = quote) and shows estimate badges, but can't yet run the estimator for a line or attach one from order details (`PATCH /orders/items/:itemId/estimate`). The app's estimator (`src/features/estimator/`) is legacy JS with its own state; give it an "attach to line" mode returning `estimateData` + quote.
+
+#### MOB-12 · App: create a new product from the order form
+- **Status:** 🔴 Open · **Found:** 2026-11-25 (deferred)
+- **What:** The web's product picker has "+ Create" (product form with category). The app's picker only searches existing products and says new products are added on the web for now. Build a product form (name, category, default price; photos later).
+
+#### MOB-13 · App: edit an existing order
+- **Status:** 🔴 Open · **Found:** 2026-11-25 (deferred)
+- **What:** The web has Edit Order (customer, dates, items, notes). The app's order details cover status, item status, payments, discount and sharing, but not editing lines/dates/customer. Reuse the New order form with `PATCH /orders/:id`.
