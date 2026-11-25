@@ -8,7 +8,15 @@ type IconName = ComponentProps<typeof Ionicons>['name'];
 
 const tabIcon =
   (name: IconName) =>
-  ({ color, size }: { color: ColorValue; size: number }) => <Ionicons name={name} color={color} size={size} />;
+  ({ color, size }: { color: ColorValue; size: number }) => (
+    <Ionicons name={name} color={iconColor(color)} size={size} />
+  );
+
+// RN 0.88's ColorValue also allows null and processed (numeric) colours, which the icon
+// font doesn't accept. Our tab tints are always strings (see screenOptions below).
+function iconColor(color: ColorValue): string | undefined {
+  return typeof color === 'string' ? color : undefined;
+}
 
 // Launch modules: Orders, Expenses, Labour (docs/ANDROID_ROADMAP.md). "More" holds everything else.
 export default function TabsLayout() {

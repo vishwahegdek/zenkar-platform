@@ -31,6 +31,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Fixed MOB-09 (CEO tasks → `ceo-tasks/`) | Start of Step 3 (app foundation) |
 | 2026-11-25 | Fixed MOB-04, MOB-06, MOB-07; MOB-05 in progress | `mobile/` is now the Zenkar app: Expo Router + TypeScript, tabs scaffolded, expo-doctor 21/21 |
 | 2026-11-25 | Fixed MOB-02; MOB-08 partly | `packages/shared`: one estimation engine for web + Android, golden-tested |
+| 2026-11-25 | Zenkar app upgraded to **Expo SDK 58** (RN 0.88, React 19.3) at the owner's request | expo-doctor 20/20, tsc clean, Android bundle OK. `ceo-tasks/` still on SDK 57 |
 
 ---
 

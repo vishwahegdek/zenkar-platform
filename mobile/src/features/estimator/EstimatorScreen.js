@@ -261,7 +261,8 @@ function MainApp() {
 
   return (
     <View style={[styles.rootContainer, { paddingTop: topPadding }]}>
-      <StatusBar barStyle="light-content" backgroundColor="#0f172a" translucent={true} />
+      {/* RN 0.88 removed StatusBar backgroundColor/translucent; the root view paints behind it (edge-to-edge) */}
+      <StatusBar barStyle="light-content" />
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
