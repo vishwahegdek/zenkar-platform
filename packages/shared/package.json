@@ -1,0 +1,8 @@
+{
+  "name": "@zenkar/shared",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Code shared by the Zenkar web app (frontend/) and Android app (mobile/): estimation engine and formatting. Plain JS, no dependencies.",
+  "main": "src/index.js"
+}

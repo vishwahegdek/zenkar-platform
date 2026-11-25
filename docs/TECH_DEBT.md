@@ -30,6 +30,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Stage system (ORD-06 `stage`, ORD-04 `allowedStatusChanges`) and the ORD-16 fix added, then **reverted at the owner's request** | Statuses stay as before; found ORD-16 remains open |
 | 2026-11-25 | Fixed MOB-09 (CEO tasks → `ceo-tasks/`) | Start of Step 3 (app foundation) |
 | 2026-11-25 | Fixed MOB-04, MOB-06, MOB-07; MOB-05 in progress | `mobile/` is now the Zenkar app: Expo Router + TypeScript, tabs scaffolded, expo-doctor 21/21 |
+| 2026-11-25 | Fixed MOB-02; MOB-08 partly | `packages/shared`: one estimation engine for web + Android, golden-tested |
 
 ---
 
@@ -182,7 +183,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Check:** `grep -rn "fetch(" mobile/src mobile/App.js` → non-empty once sync exists; `grep -rn "orderdemo" mobile/` → nothing.
 
 #### MOB-02 · Estimation engine copy-pasted between web and mobile
-- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=MOB-02`). One engine in `packages/shared/src/estimationEngine.js` (moved with history); `frontend/src/utils/estimationEngine.js` and `mobile/src/utils/estimationEngine.js` are one-line re-exports. Wiring: Vite alias + `server.fs.allow`; Metro `watchFolders` + tsconfig `paths`; frontend Dockerfile copies `packages/` (production image built and checked locally). `formatINR` shared too. See `packages/shared/README.md`. · **Found:** 2026-11-25
 - **Where:** `mobile/src/utils/estimationEngine.js` and `frontend/src/utils/estimationEngine.js` (byte-identical, 291 lines each)
 - **Problem:** A fix in one copy makes web and mobile quotes disagree on price.
 - **Fix:** Extract to a shared package (e.g. `packages/estimation-engine`) used by both.
@@ -221,7 +222,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Check:** `grep -n "autoIncrement\|versionCode" mobile/eas.json mobile/app.json` → non-empty.
 
 #### MOB-08 · Zero tests in mobile
-- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Status:** 🟡 Partly fixed 2026-11-25 (`git log --grep=MOB-08`). 9 golden tests in `packages/shared/test/` (run by the frontend's Vitest) pin the engine's quotes, recorded *before* the move, across custom blocks, carvings, door frames (5x3/6x4/custom, border, arch, excluded bottom piece, Halasu→Kindal bottom pricing, inventory overflow). Still to do: app-side component tests. · **Found:** 2026-11-25
 - **Problem:** The estimation engine is pure money-calculating functions, the easiest and highest-value thing to unit-test. No tests in either copy.
 - **Check:** `find mobile frontend/src -name "estimationEngine*.test.*"` → non-empty (or tests in the shared package from MOB-02).
 

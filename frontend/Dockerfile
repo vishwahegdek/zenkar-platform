@@ -7,6 +7,8 @@ COPY frontend/package*.json ./
 RUN npm ci
 
 COPY frontend/ .
+# Shared with the Android app; vite.config.js resolves it at ../packages/shared [MOB-02]
+COPY packages/ /packages/
 RUN npm run build
 
 # Production Stage

@@ -1,9 +1,8 @@
 import { Share } from 'react-native';
+import { formatINR } from '@zenkar/shared/format.js';
 
-export const formatCurrency = (amount) => {
-  const num = Math.round(parseFloat(amount) || 0);
-  return '₹' + num.toLocaleString('en-IN');
-};
+// Same logic as before, now shared with the web [MOB-02]
+export const formatCurrency = formatINR;
 
 export const formatEstimateSummary = (estimateData, formData, selectedWood) => {
   const templateName = {

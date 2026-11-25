@@ -1,0 +1,519 @@
+{
+  "emptyInput": {
+    "computedBlocks": [],
+    "inventoryError": null,
+    "totalVolumeCft": 0,
+    "totalWoodCost": 0,
+    "totalCarvingArea": 0,
+    "totalCarvingCost": 0,
+    "innerDimensions": null,
+    "computedCarvingBlocks": [],
+    "fittingLabour": 0,
+    "finishingLabour": 0,
+    "customLumpsumTotal": 0,
+    "totalLabour": 0,
+    "profitMargin": 0,
+    "finalCost": 0
+  },
+  "customBlocksMixedUnits": {
+    "computedBlocks": [
+      {
+        "id": "b1",
+        "pcs": "2",
+        "l": "7",
+        "lu": "ft",
+        "w": "4",
+        "wu": "in",
+        "t": "2.5",
+        "tu": "in"
+      },
+      {
+        "id": "b2",
+        "pcs": "",
+        "l": "36",
+        "lu": "in",
+        "w": "1",
+        "wu": "ft",
+        "t": "1.5",
+        "tu": "in"
+      }
+    ],
+    "inventoryError": null,
+    "totalVolumeCft": 1.347222222222222,
+    "totalWoodCost": 4311.111111111111,
+    "totalCarvingArea": 0,
+    "totalCarvingCost": 0,
+    "innerDimensions": null,
+    "computedCarvingBlocks": [],
+    "fittingLabour": 800,
+    "finishingLabour": 0,
+    "customLumpsumTotal": 650,
+    "totalLabour": 1450,
+    "profitMargin": 1446.6666666666665,
+    "finalCost": 7207.777777777777
+  },
+  "customWithCarvings": {
+    "computedBlocks": [
+      {
+        "id": "b1",
+        "pcs": "1",
+        "l": "6",
+        "lu": "ft",
+        "w": "6",
+        "wu": "in",
+        "t": "2",
+        "tu": "in"
+      }
+    ],
+    "inventoryError": null,
+    "totalVolumeCft": 0.5,
+    "totalWoodCost": 1900,
+    "totalCarvingArea": 456,
+    "totalCarvingCost": 2280,
+    "innerDimensions": null,
+    "computedCarvingBlocks": [],
+    "fittingLabour": 0,
+    "finishingLabour": 684,
+    "customLumpsumTotal": 0,
+    "totalLabour": 684,
+    "profitMargin": 969,
+    "finalCost": 5833
+  },
+  "doorFrameDefault": {
+    "computedBlocks": [
+      {
+        "id": "df1",
+        "name": "Main Leg 1",
+        "l": 7,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      },
+      {
+        "id": "df2",
+        "name": "Main Leg 2",
+        "l": 7,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      },
+      {
+        "id": "df3",
+        "name": "Main Head",
+        "l": 4,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      },
+      {
+        "id": "df4",
+        "name": "Main Bottom",
+        "l": 4,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      }
+    ],
+    "inventoryError": null,
+    "totalVolumeCft": 2.291666666666667,
+    "totalWoodCost": 8708.333333333334,
+    "totalCarvingArea": 0,
+    "totalCarvingCost": 0,
+    "innerDimensions": null,
+    "computedCarvingBlocks": [],
+    "fittingLabour": 1200,
+    "finishingLabour": 0,
+    "customLumpsumTotal": 0,
+    "totalLabour": 1200,
+    "profitMargin": 2506.25,
+    "finalCost": 12414.583333333334
+  },
+  "doorFrame6x4BorderArchCarving": {
+    "computedBlocks": [
+      {
+        "id": "df1",
+        "name": "Main Leg 1",
+        "l": 7,
+        "lu": "ft",
+        "w": 6,
+        "wu": "in",
+        "t": 4,
+        "tu": "in"
+      },
+      {
+        "id": "df2",
+        "name": "Main Leg 2",
+        "l": 7,
+        "lu": "ft",
+        "w": 6,
+        "wu": "in",
+        "t": 4,
+        "tu": "in"
+      },
+      {
+        "id": "df3",
+        "name": "Main Head",
+        "l": 5,
+        "lu": "ft",
+        "w": 6,
+        "wu": "in",
+        "t": 4,
+        "tu": "in"
+      },
+      {
+        "id": "df4",
+        "name": "Main Bottom",
+        "l": 5,
+        "lu": "ft",
+        "w": 6,
+        "wu": "in",
+        "t": 4,
+        "tu": "in"
+      },
+      {
+        "id": "bf1",
+        "name": "Border Leg 1",
+        "l": 7.5,
+        "lu": "ft",
+        "w": 4,
+        "wu": "in",
+        "t": 1.5,
+        "tu": "in"
+      },
+      {
+        "id": "bf2",
+        "name": "Border Leg 2",
+        "l": 7.5,
+        "lu": "ft",
+        "w": 4,
+        "wu": "in",
+        "t": 1.5,
+        "tu": "in"
+      },
+      {
+        "id": "b_arch",
+        "name": "Border Arch",
+        "l": 5,
+        "lu": "ft",
+        "w": 1,
+        "wu": "ft",
+        "t": 1.5,
+        "tu": "in"
+      }
+    ],
+    "inventoryError": null,
+    "totalVolumeCft": 5.249999999999999,
+    "totalWoodCost": 19950,
+    "totalCarvingArea": 1736,
+    "totalCarvingCost": 8680,
+    "innerDimensions": {
+      "h": 74,
+      "w": 30
+    },
+    "computedCarvingBlocks": [
+      {
+        "name": "Main Frame Legs (x2)",
+        "l": 76,
+        "w": 5.5,
+        "area": 836
+      },
+      {
+        "name": "Main Frame Top",
+        "l": 30,
+        "w": 5.5,
+        "area": 165
+      },
+      {
+        "name": "Border Frame Legs (x2)",
+        "l": 84,
+        "w": 3.5,
+        "area": 588
+      },
+      {
+        "name": "Border Frame Top",
+        "l": 42,
+        "w": 3.5,
+        "area": 147
+      }
+    ],
+    "fittingLabour": 1200,
+    "finishingLabour": 2604,
+    "customLumpsumTotal": 500,
+    "totalLabour": 4304,
+    "profitMargin": 6796.5,
+    "finalCost": 39730.5
+  },
+  "doorFrameHalasuNoBottomPiece": {
+    "computedBlocks": [
+      {
+        "id": "df1",
+        "name": "Main Leg 1",
+        "l": 7,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      },
+      {
+        "id": "df2",
+        "name": "Main Leg 2",
+        "l": 7,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      },
+      {
+        "id": "df3",
+        "name": "Main Head",
+        "l": 4,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      }
+    ],
+    "inventoryError": null,
+    "totalVolumeCft": 1.8750000000000002,
+    "totalWoodCost": 4500,
+    "totalCarvingArea": 0,
+    "totalCarvingCost": 0,
+    "innerDimensions": null,
+    "computedCarvingBlocks": [],
+    "fittingLabour": 1200,
+    "finishingLabour": 0,
+    "customLumpsumTotal": 0,
+    "totalLabour": 1200,
+    "profitMargin": 1875,
+    "finalCost": 7575
+  },
+  "doorFrameHalasuWithBottomPiece": {
+    "computedBlocks": [
+      {
+        "id": "df1",
+        "name": "Main Leg 1",
+        "l": 7,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      },
+      {
+        "id": "df2",
+        "name": "Main Leg 2",
+        "l": 7,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      },
+      {
+        "id": "df3",
+        "name": "Main Head",
+        "l": 5,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      },
+      {
+        "id": "df4",
+        "name": "Main Bottom",
+        "l": 5,
+        "lu": "ft",
+        "w": 5,
+        "wu": "in",
+        "t": 3,
+        "tu": "in"
+      },
+      {
+        "id": "bf1",
+        "name": "Border Leg 1",
+        "l": 7.5,
+        "lu": "ft",
+        "w": 3,
+        "wu": "in",
+        "t": 1.5,
+        "tu": "in"
+      },
+      {
+        "id": "bf2",
+        "name": "Border Leg 2",
+        "l": 7.5,
+        "lu": "ft",
+        "w": 3,
+        "wu": "in",
+        "t": 1.5,
+        "tu": "in"
+      },
+      {
+        "id": "bf3",
+        "name": "Border Head",
+        "l": 4,
+        "lu": "ft",
+        "w": 3,
+        "wu": "in",
+        "t": 1.5,
+        "tu": "in"
+      }
+    ],
+    "inventoryError": null,
+    "totalVolumeCft": 3.0937500000000004,
+    "totalWoodCost": 6956.25,
+    "totalCarvingArea": 0,
+    "totalCarvingCost": 0,
+    "innerDimensions": null,
+    "computedCarvingBlocks": [],
+    "fittingLabour": 1200,
+    "finishingLabour": 0,
+    "customLumpsumTotal": 0,
+    "totalLabour": 1200,
+    "profitMargin": 2243.4375,
+    "finalCost": 10399.6875
+  },
+  "doorFrameCustomThicknessInches": {
+    "computedBlocks": [
+      {
+        "id": "df1",
+        "name": "Main Leg 1",
+        "l": 7,
+        "lu": "ft",
+        "w": 5.5,
+        "wu": "in",
+        "t": 0.25,
+        "tu": "ft"
+      },
+      {
+        "id": "df2",
+        "name": "Main Leg 2",
+        "l": 7,
+        "lu": "ft",
+        "w": 5.5,
+        "wu": "in",
+        "t": 0.25,
+        "tu": "ft"
+      },
+      {
+        "id": "df3",
+        "name": "Main Head",
+        "l": 4,
+        "lu": "ft",
+        "w": 5.5,
+        "wu": "in",
+        "t": 0.25,
+        "tu": "ft"
+      },
+      {
+        "id": "df4",
+        "name": "Main Bottom",
+        "l": 4,
+        "lu": "ft",
+        "w": 5.5,
+        "wu": "in",
+        "t": 0.25,
+        "tu": "ft"
+      },
+      {
+        "id": "bf1",
+        "name": "Border Leg 1",
+        "l": 7.5,
+        "lu": "ft",
+        "w": 3,
+        "wu": "in",
+        "t": 1.25,
+        "tu": "in"
+      },
+      {
+        "id": "bf2",
+        "name": "Border Leg 2",
+        "l": 7.5,
+        "lu": "ft",
+        "w": 3,
+        "wu": "in",
+        "t": 1.25,
+        "tu": "in"
+      },
+      {
+        "id": "bf3",
+        "name": "Border Head",
+        "l": 4,
+        "lu": "ft",
+        "w": 3,
+        "wu": "in",
+        "t": 1.25,
+        "tu": "in"
+      }
+    ],
+    "inventoryError": null,
+    "totalVolumeCft": 3.015625,
+    "totalWoodCost": 11459.375,
+    "totalCarvingArea": 520,
+    "totalCarvingCost": 3640,
+    "innerDimensions": {
+      "h": 83.5,
+      "w": 39.5
+    },
+    "computedCarvingBlocks": [
+      {
+        "name": "Main Frame Legs (x2)",
+        "l": 79.75,
+        "w": 0,
+        "area": 0
+      },
+      {
+        "name": "Main Frame Top",
+        "l": 39.5,
+        "w": 0,
+        "area": 0
+      },
+      {
+        "name": "Border Frame Legs (x2)",
+        "l": 84,
+        "w": 2.5,
+        "area": 420
+      },
+      {
+        "name": "Border Frame Top",
+        "l": 40,
+        "w": 2.5,
+        "area": 100
+      }
+    ],
+    "fittingLabour": 1200,
+    "finishingLabour": 1092,
+    "customLumpsumTotal": 0,
+    "totalLabour": 2292,
+    "profitMargin": 4010.90625,
+    "finalCost": 21402.28125
+  },
+  "doorFrameExceedsInventory": {
+    "computedBlocks": [],
+    "inventoryError": "Main Frame Leg requires 12.00ft which exceeds available inventory (Max: 9ft).",
+    "totalVolumeCft": 0,
+    "totalWoodCost": 0,
+    "totalCarvingArea": 0,
+    "totalCarvingCost": 0,
+    "innerDimensions": null,
+    "computedCarvingBlocks": [],
+    "fittingLabour": 1200,
+    "finishingLabour": 0,
+    "customLumpsumTotal": 0,
+    "totalLabour": 1200,
+    "profitMargin": 1200,
+    "finalCost": 2400
+  }
+}
