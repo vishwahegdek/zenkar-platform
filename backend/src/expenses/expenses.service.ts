@@ -28,7 +28,14 @@ export class ExpensesService {
   }
 
   async findAllCategories() {
-    return this.prisma.expenseCategory.findMany();
+    // expenseCount lets the app put the most-used categories first; the web ignores it
+    const categories = await this.prisma.expenseCategory.findMany({
+      include: { _count: { select: { expenses: true } } },
+    });
+    return categories.map(({ _count, ...c }) => ({
+      ...c,
+      expenseCount: _count.expenses,
+    }));
   }
 
   // Payees deprecated -> Using ContactsService directly for management.
@@ -132,7 +139,7 @@ export class ExpensesService {
     orderBy?: Prisma.ExpenseOrderByWithRelationInput;
   }) {
     const { skip, take, where, orderBy } = params || {};
-    return this.prisma.expense.findMany({
+    const expenses = await this.prisma.expense.findMany({
       skip,
       take,
       where,
@@ -142,6 +149,24 @@ export class ExpensesService {
         recipient: true,
       },
     });
+    if (expenses.length === 0) return expenses;
+
+    // The account each was paid from lives on its ledger credit entry (EXP-01); one query for all
+    const credits = await this.prisma.ledgerEntry.findMany({
+      where: {
+        sourceType: 'EXPENSE',
+        sourceId: { in: expenses.map((e) => e.id) },
+        credit: { gt: 0 },
+      },
+      select: { sourceId: true, accountId: true },
+    });
+    const accountByExpense = new Map(
+      credits.map((c) => [c.sourceId, c.accountId]),
+    );
+    return expenses.map((e) => ({
+      ...e,
+      paymentAccountId: accountByExpense.get(e.id) ?? null,
+    }));
   }
 
   async findOne(id: number) {
