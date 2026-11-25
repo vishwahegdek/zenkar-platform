@@ -9,6 +9,7 @@ export const mockPrismaService = {
     count: jest.fn(),
     createMany: jest.fn(),
     deleteMany: jest.fn(),
+    groupBy: jest.fn(),
   },
   customer: {
     findMany: jest.fn(),

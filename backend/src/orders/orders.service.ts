@@ -21,6 +21,11 @@ import {
 } from '@prisma/client';
 import { InventoryService } from '../inventory/inventory.service';
 import { LedgerService } from '../ledger/ledger.service';
+import {
+  ORDER_FILTERS,
+  countOrdersByFilter,
+  resolveOrderFilter,
+} from './order-filters';
 
 @Injectable()
 export class OrdersService implements OnModuleInit {
@@ -438,26 +443,33 @@ export class OrdersService implements OnModuleInit {
     page: number = 1,
     limit: number = 20,
     search?: string,
+    filter?: string,
   ) {
     const isHistory = view === 'history';
     const statusFilter = isHistory
       ? { in: [OrderStatus.CLOSED, OrderStatus.CANCELLED] }
       : { notIn: [OrderStatus.CLOSED, OrderStatus.CANCELLED] };
 
-    const where: any = {
+    // Base = view + search. Chip counts are computed on this; the chip filter narrows the page.
+    const base: Prisma.OrderWhereInput = {
       isDeleted: false,
       status: statusFilter,
     };
-
     if (search) {
-      where.customer = {
+      base.customer = {
         name: { contains: search, mode: 'insensitive' },
       };
     }
 
+    // Server-side chip filter, so it applies across all pages, not just the loaded one [ORD-01]
+    const filterKey = resolveOrderFilter(filter);
+    const where: Prisma.OrderWhereInput = filterKey
+      ? { AND: [base, ORDER_FILTERS[filterKey]] }
+      : base;
+
     const skip = (page - 1) * limit;
 
-    const [orders, total] = await this.prisma.$transaction([
+    const [orders, total, groups] = await this.prisma.$transaction([
       this.prisma.order.findMany({
         where,
         include: {
@@ -479,6 +491,12 @@ export class OrdersService implements OnModuleInit {
         skip: skip,
       }),
       this.prisma.order.count({ where }),
+      this.prisma.order.groupBy({
+        by: ['status', 'deliveryStatus'],
+        where: base,
+        orderBy: [{ status: 'asc' }, { deliveryStatus: 'asc' }],
+        _count: { _all: true },
+      }),
     ]);
 
     const data = orders.map((order) => this.calculateOrderTotals(order));
@@ -490,6 +508,16 @@ export class OrdersService implements OnModuleInit {
         page,
         limit,
         totalPages: Math.ceil(total / limit),
+        filter: filterKey ?? 'All',
+        // Count per chip for the current view + search (for chip badges) [ORD-01]
+        counts: countOrdersByFilter(
+          groups.map((g) => ({
+            status: g.status,
+            deliveryStatus: g.deliveryStatus,
+            count: (g._count as { _all: number })._all,
+          })),
+          isHistory,
+        ),
       },
     };
   }

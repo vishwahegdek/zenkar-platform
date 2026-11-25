@@ -24,6 +24,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Fixed BE-12, EXP-01; LAB-01 (API + web) | Expenses/labour/purchases ledger now transactional |
 | 2026-11-25 | Fixed BE-13 (full Google sync removal) · found BE-14, BE-15 | |
 | 2026-11-25 | BE-04 mitigated (warn, never block) · found OPS-01 (server JWT secret, deferred) | Local `backend/.env` got a fresh random secret. Decision: keep deployments running as before |
+| 2026-11-25 | Fixed ORD-01, ORD-02, ORD-05 | Production backend Docker image built and booted locally with the legacy secret: starts normally |
 
 ---
 
@@ -237,11 +238,11 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 
 | ID | Tag | Item | Where | Status | Check |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| ORD-01 | [API] | Filter chips filter only the loaded page (client-side after fetching 20). "Ready" can show empty while ready orders exist on later pages. Add a server-side `filter` param. | `frontend/src/pages/OrdersList.jsx` (`filteredOrders`), `backend/src/orders` `findAll` | 🔴 Open | `GET /api/orders?filter=Ready` returns only READY orders across all pages |
-| ORD-02 | [Web-maint] | "Due Date" column renders `orderDate` | `OrdersList.jsx` desktop table, last `<td>` | 🔴 Open | `grep -n "order.orderDate" frontend/src/pages/OrdersList.jsx` → nothing under the Due Date column |
+| ORD-01 | [API] | Filter chips filter only the loaded page (client-side after fetching 20). "Ready" can show empty while ready orders exist on later pages. Add a server-side `filter` param. | `frontend/src/pages/OrdersList.jsx` (`filteredOrders`), `backend/src/orders` `findAll` | ✅ Fixed 2026-11-25 (`git log --grep=ORD-01`): `GET /orders?filter=` (rules in `backend/src/orders/order-filters.ts`, identical to the old client rule, verified on 45 seeded orders over 3 pages) + `meta.counts` per chip. Web sends `filter`, shows counts, keeps the client filter as fallback | `GET /api/orders?filter=Ready` returns only READY orders across all pages |
+| ORD-02 | [Web-maint] | "Due Date" column renders `orderDate` | `OrdersList.jsx` desktop table, last `<td>` | ✅ Fixed 2026-11-25 (`git log --grep=ORD-02`) | `grep -n "order.orderDate" frontend/src/pages/OrdersList.jsx` → nothing under the Due Date column |
 | ORD-03 | [API] | Double-tap Save creates duplicate orders: no in-flight guard on Save/FAB, no server idempotency | `OrderForm.jsx` `saveOrder`; `POST /orders` | 🔴 Open | `POST /orders` accepts an idempotency key; repeat returns the same order |
 | ORD-04 | [API] | Status changes from the list via inline `<select>` per row; one mis-tap changes status; CLOSED writes off the balance behind just `window.confirm`; mutation has no error/success toast | `OrdersList.jsx` `StatusSelect` | 🔴 Open | Server enforces allowed status transitions; no inline status select in list UIs |
-| ORD-05 | [API] | Search not URL-encoded (`&search=${...}`), breaks on `&`, `#`, `+` | `OrdersList.jsx` `queryFn` | 🔴 Open | `grep -n 'search=\${' frontend/src/pages/OrdersList.jsx` → nothing |
+| ORD-05 | [API] | Search not URL-encoded (`&search=${...}`), breaks on `&`, `#`, `+` | `OrdersList.jsx` `queryFn` | ✅ Fixed 2026-11-25 (`git log --grep=ORD-05`): `api.get('/orders', { params })` | `grep -n 'search=\${' frontend/src/pages/OrdersList.jsx` → nothing |
 | ORD-06 | [API] | Two overlapping status systems (order `status` DELIVERED vs `deliveryStatus` FULLY_DELIVERED); "Delivered" filter merges both | `OrdersList.jsx`, Prisma `Order` | 🔴 Open | API exposes one derived `stage` field used by clients |
 | ORD-07 | [App brief] | After save, user lands on the list, not the order; unused `createdOrderId` "New → Edit" logic | `OrderForm.jsx` | 🔴 Open | App: save navigates to the order details |
 | ORD-08 | [App brief] | No unsaved-changes protection; estimator round-trip relies on `location.state`; a refresh loses the form | `OrderForm.jsx` | 🔴 Open | App: drafts auto-saved and restored |

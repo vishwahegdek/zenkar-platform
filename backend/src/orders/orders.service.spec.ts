@@ -78,6 +78,9 @@ describe('OrdersService', () => {
       ];
       mockPrismaService.order.findMany.mockResolvedValue(result);
       mockPrismaService.order.count.mockResolvedValue(1);
+      mockPrismaService.order.groupBy.mockResolvedValue([
+        { status: 'CONFIRMED', deliveryStatus: 'READY', _count: { _all: 1 } },
+      ]);
 
       const expected = result.map((o) => ({
         ...o,
@@ -89,6 +92,51 @@ describe('OrdersService', () => {
         expect.objectContaining({ data: expected }),
       );
       expect(mockPrismaService.order.findMany).toHaveBeenCalled();
+    });
+
+    it('applies the chip filter on the server and returns chip counts [ORD-01]', async () => {
+      mockPrismaService.order.findMany.mockResolvedValue([]);
+      mockPrismaService.order.count.mockResolvedValue(0);
+      mockPrismaService.order.groupBy.mockResolvedValue([
+        { status: 'CONFIRMED', deliveryStatus: 'READY', _count: { _all: 4 } },
+        { status: 'ENQUIRED', deliveryStatus: null, _count: { _all: 2 } },
+      ]);
+
+      const res = await service.findAll('active', 2, 20, 'ravi', 'ready');
+
+      expect(mockPrismaService.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            AND: [
+              expect.objectContaining({
+                isDeleted: false,
+                customer: { name: { contains: 'ravi', mode: 'insensitive' } },
+              }),
+              { deliveryStatus: 'READY' },
+            ],
+          },
+          skip: 20,
+        }),
+      );
+      // Counts use view + search only, not the chip filter
+      expect(mockPrismaService.order.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.not.objectContaining({ AND: expect.anything() }),
+        }),
+      );
+      expect(res.meta).toEqual(
+        expect.objectContaining({
+          filter: 'Ready',
+          counts: {
+            All: 6,
+            Enquired: 2,
+            Confirmed: 4,
+            Production: 0,
+            Ready: 4,
+            Delivered: 0,
+          },
+        }),
+      );
     });
   });
 

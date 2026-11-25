@@ -50,9 +50,13 @@ export default function OrdersList() {
       isFetchingNextPage,
       isLoading
   } = useInfiniteQuery({
-      queryKey: ['orders', view, debouncedSearch],
+      queryKey: ['orders', view, debouncedSearch, filter],
       queryFn: async ({ pageParam = 1 }) => {
-          const res = await api.get(`/orders?view=${view}&search=${debouncedSearch}&page=${pageParam}&limit=20`);
+          // Filter is applied on the server so it covers every page, not just the loaded one [ORD-01].
+          // `params` URL-encodes the search (names with &, #, +) [ORD-05].
+          const res = await api.get('/orders', {
+              params: { view, search: debouncedSearch || null, filter, page: pageParam, limit: 20 },
+          });
           return res;
       },
       getNextPageParam: (lastPage) => {
@@ -63,6 +67,8 @@ export default function OrdersList() {
   });
 
   const orders = data?.pages.flatMap(page => page.data || []).filter(Boolean) || [];
+  // Per-chip counts from the server (absent on older backends)
+  const counts = data?.pages?.[0]?.meta?.counts;
   const queryClient = useQueryClient();
 
   const updateStatusMutation = useMutation({
@@ -74,7 +80,8 @@ export default function OrdersList() {
      updateStatusMutation.mutate({ id, status });
   };
   
-  // Client-Side Filtering Logic
+  // Client-side filter kept as a fallback: a no-op when the server already filtered,
+  // and keeps the old behaviour if this frontend runs against an older backend.
   const filteredOrders = orders.filter(order => {
     if (!order) return false;
     if (filter === 'All') return true;
@@ -132,6 +139,9 @@ export default function OrdersList() {
                 }`}
              >
                {f}
+               {counts && counts[f] !== undefined && (
+                 <span className={`ml-1 tabular-nums ${filter === f ? 'text-blue-500' : 'text-gray-400'}`}>{counts[f]}</span>
+               )}
              </button>
            ))}
         </div>
@@ -247,7 +257,8 @@ export default function OrdersList() {
                      ₹{Number(order.remainingBalance || 0).toLocaleString()}
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                   {format(new Date(order.orderDate), 'dd/MM/yyyy')}
+                   {/* Was showing orderDate under the Due Date header [ORD-02] */}
+                   {order.dueDate ? format(new Date(order.dueDate), 'dd/MM/yyyy') : '—'}
                  </td>
                 </tr>
               ))}

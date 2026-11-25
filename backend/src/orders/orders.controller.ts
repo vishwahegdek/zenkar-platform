@@ -12,7 +12,13 @@ import {
 import { OrdersService } from './orders.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { UpdateOrderDto } from './dto/update-order.dto';
-import { ApiTags, ApiOperation, ApiResponse, ApiBody } from '@nestjs/swagger';
+import {
+  ApiQuery,
+  ApiTags,
+  ApiOperation,
+  ApiResponse,
+  ApiBody,
+} from '@nestjs/swagger';
 import { SyncPaymentsDto } from './dto/sync-payments.dto';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
 
@@ -45,13 +51,26 @@ export class OrdersController {
   @Get()
   @ApiOperation({ summary: 'Retrieve all orders' })
   @ApiResponse({ status: 200, description: 'List of all orders.' })
+  @ApiQuery({
+    name: 'filter',
+    required: false,
+    description:
+      'Chip filter: All, Enquired, Confirmed, Production, Ready, Delivered, Closed, Cancelled (case-insensitive)',
+  })
   findAll(
     @Query('view') view: string,
     @Query('page') page: string,
     @Query('limit') limit: string,
     @Query('search') search: string,
+    @Query('filter') filter?: string,
   ) {
-    return this.ordersService.findAll(view, +page || 1, +limit || 20, search);
+    return this.ordersService.findAll(
+      view,
+      +page || 1,
+      +limit || 20,
+      search,
+      filter,
+    );
   }
 
   @Get('production/items')
@@ -73,11 +92,15 @@ export class OrdersController {
   @Patch('items/:itemId/status')
   @ApiOperation({ summary: 'Update order item status' })
   updateItemStatus(
-      @Param('itemId') itemId: string,
-      @Body('status') status: string,
-      @Req() req
+    @Param('itemId') itemId: string,
+    @Body('status') status: string,
+    @Req() req,
   ) {
-      return this.ordersService.updateItemStatus(+itemId, status, req.user?.userId);
+    return this.ordersService.updateItemStatus(
+      +itemId,
+      status,
+      req.user?.userId,
+    );
   }
 
   @Patch('items/:itemId/estimate')
@@ -94,7 +117,9 @@ export class OrdersController {
   ) {
     const id = Number(itemId);
     if (!id || isNaN(id)) {
-      throw new BadRequestException(`Valid numeric order item ID is required (received: "${itemId}")`);
+      throw new BadRequestException(
+        `Valid numeric order item ID is required (received: "${itemId}")`,
+      );
     }
     return this.ordersService.attachItemEstimate(
       id,
@@ -150,7 +175,13 @@ export class OrdersController {
   async addPayment(
     @Param('id') id: string,
     @Body()
-    body: { amount: number; method?: string; date: string; note?: string; accountId?: number },
+    body: {
+      amount: number;
+      method?: string;
+      date: string;
+      note?: string;
+      accountId?: number;
+    },
     @Req() req,
   ) {
     const orderId = await this.resolveId(id);
@@ -190,7 +221,11 @@ export class OrdersController {
 
   @Post(':id/gst-invoice')
   @ApiOperation({ summary: 'Create/Update GST Invoice' })
-  async upsertGstInvoice(@Param('id') id: string, @Body() body: any, @Req() req) {
+  async upsertGstInvoice(
+    @Param('id') id: string,
+    @Body() body: any,
+    @Req() req,
+  ) {
     const orderId = await this.resolveId(id);
     return this.ordersService.upsertGstInvoice(orderId, body, req.user?.userId);
   }
