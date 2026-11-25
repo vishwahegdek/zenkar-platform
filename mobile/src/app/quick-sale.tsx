@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ymd, ymdToApi } from '@/lib/dates';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import * as Crypto from 'expo-crypto';
@@ -81,7 +82,7 @@ export default function QuickSaleScreen() {
           contactId: customer?.contactId ?? undefined,
           isQuickSale: true,
           status: mode === 'due' ? 'delivered' : 'closed',
-          orderDate: new Date().toISOString(),
+          orderDate: ymdToApi(ymd(new Date())),
           totalAmount: total,
           advanceAmount: 0,
           paymentMethod: mode === 'split' ? 'Split' : 'Paid',

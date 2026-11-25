@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { fromYmd, ymd, ymdToApi } from '@/lib/dates';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -30,8 +31,6 @@ type Draft = {
   notes: string;
 };
 
-const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-const fromYmd = (s: string) => new Date(`${s}T00:00:00`);
 const emptyDraft = (): Draft => ({
   idempotencyKey: Crypto.randomUUID(),
   customer: null,
@@ -146,8 +145,8 @@ export default function NewOrderScreen() {
         body: {
           customerId: c.id ?? 0, // 0 + contactId: the backend creates the customer from the contact
           contactId: c.contactId ?? undefined,
-          orderDate: fromYmd(draft.orderDate).toISOString(),
-          dueDate: draft.dueDate ? fromYmd(draft.dueDate).toISOString() : null,
+          orderDate: ymdToApi(draft.orderDate),
+          dueDate: draft.dueDate ? ymdToApi(draft.dueDate) : null,
           status: draft.status,
           totalAmount: total,
           advanceAmount: advance,
