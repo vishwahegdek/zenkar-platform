@@ -62,8 +62,12 @@ export default function NewOrderScreen() {
   useEffect(() => {
     AsyncStorage.getItem(DRAFT_KEY)
       .then((raw) => {
-        const saved = raw ? (JSON.parse(raw) as Draft) : null;
-        if (saved && !isEmpty(saved)) {
+        const saved = raw ? (JSON.parse(raw) as Draft & { savedOn?: string }) : null;
+        // Drafts only live for the day they were written: one left over from yesterday is dropped
+        if (saved && saved.savedOn !== ymd(new Date())) {
+          void AsyncStorage.removeItem(DRAFT_KEY);
+          setDraft(emptyDraft());
+        } else if (saved && !isEmpty(saved)) {
           setDraft(saved);
           setRestored(true);
         } else setDraft(emptyDraft());
@@ -76,7 +80,7 @@ export default function NewOrderScreen() {
     if (!draft) return;
     const t = setTimeout(() => {
       if (isEmpty(draft)) void AsyncStorage.removeItem(DRAFT_KEY);
-      else void AsyncStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+      else void AsyncStorage.setItem(DRAFT_KEY, JSON.stringify({ ...draft, savedOn: ymd(new Date()) }));
     }, 400);
     return () => clearTimeout(t);
   }, [draft]);

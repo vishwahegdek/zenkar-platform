@@ -11,12 +11,10 @@ import { lineTotal, type LineItem } from './types';
 export function LineItemsEditor({
   lines,
   onChange,
-  compact = false,
   invalid = false,
 }: {
   lines: LineItem[];
   onChange: (lines: LineItem[]) => void;
-  compact?: boolean;
   invalid?: boolean;
 }) {
   const [picking, setPicking] = useState(false);
@@ -40,53 +38,57 @@ export function LineItemsEditor({
   return (
     <View style={[styles.card, invalid && styles.cardInvalid]}>
       <Text style={styles.section}>Items</Text>
+      {lines.length > 0 && (
+        <View style={[styles.row, styles.headRow]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <Text style={[styles.head, styles.colName]}>Product</Text>
+          <Text style={[styles.head, styles.colQty, styles.center]}>Qty</Text>
+          <Text style={[styles.head, styles.colPrice, styles.right]}>Price</Text>
+          <Text style={[styles.head, styles.colTotal, styles.right]}>Total</Text>
+          <View style={styles.colDel} />
+        </View>
+      )}
       {lines.map((l) => (
         <View key={l.key} style={styles.line}>
-          <View style={styles.lineTop}>
-            <Text style={styles.name}>{l.productName}</Text>
-            {compact ? (
-              <Text style={styles.total}>{formatINR(lineTotal(l))}</Text>
-            ) : null}
-            <Pressable onPress={() => remove(l.key)} style={styles.remove} accessibilityRole="button" accessibilityLabel={`Remove ${l.productName}`} hitSlop={6}>
-              <Ionicons name="trash-outline" size={18} color="#9ca3af" />
+          <View style={styles.row}>
+            <View style={styles.colName}>
+              <Text style={styles.name}>{l.productName}</Text>
+              {l.estimateData && (
+                <View style={styles.estimate}>
+                  <Ionicons name="construct-outline" size={11} color="#92400e" />
+                  <Text style={styles.estimateText}>Estimate</Text>
+                </View>
+              )}
+            </View>
+            <TextInput
+              style={[styles.input, styles.colQty, styles.center]}
+              value={l.quantity ? String(l.quantity) : ''}
+              onChangeText={(t) => update(l.key, { quantity: Number(t.replace(/\D/g, '')) || 0 })}
+              onBlur={() => {
+                if (!l.quantity) update(l.key, { quantity: 1 });
+              }}
+              keyboardType="number-pad"
+              selectTextOnFocus
+              placeholder="1"
+              placeholderTextColor="#9ca3af"
+              accessibilityLabel={`Quantity for ${l.productName}`}
+            />
+            <TextInput
+              style={[styles.input, styles.colPrice, styles.right]}
+              value={l.unitPrice ? String(l.unitPrice) : ''}
+              onChangeText={(t) => update(l.key, { unitPrice: Number(t.replace(/[^\d.]/g, '')) || 0 })}
+              keyboardType="decimal-pad"
+              selectTextOnFocus
+              placeholder="0"
+              placeholderTextColor="#9ca3af"
+              accessibilityLabel={`Price for ${l.productName}`}
+            />
+            <Text style={[styles.total, styles.colTotal]} numberOfLines={1} adjustsFontSizeToFit>
+              {formatINR(lineTotal(l))}
+            </Text>
+            <Pressable onPress={() => remove(l.key)} style={styles.colDel} accessibilityRole="button" accessibilityLabel={`Remove ${l.productName}`} hitSlop={6}>
+              <Ionicons name="trash-outline" size={18} color="#dc2626" />
             </Pressable>
           </View>
-          <View style={styles.lineBottom}>
-            <View style={styles.stepper} accessibilityLabel={`Quantity ${l.quantity}`}>
-              <Pressable
-                onPress={() => update(l.key, { quantity: Math.max(1, l.quantity - 1) })}
-                style={styles.step}
-                accessibilityRole="button"
-                accessibilityLabel="Decrease quantity"
-              >
-                <Text style={styles.stepText}>−</Text>
-              </Pressable>
-              <Text style={styles.qty}>{l.quantity}</Text>
-              <Pressable onPress={() => update(l.key, { quantity: l.quantity + 1 })} style={styles.step} accessibilityRole="button" accessibilityLabel="Increase quantity">
-                <Text style={styles.stepText}>+</Text>
-              </Pressable>
-            </View>
-            <Text style={styles.muted}>×</Text>
-            <View style={styles.priceBox}>
-              <Text style={styles.rupee}>₹</Text>
-              <TextInput
-                style={styles.price}
-                value={l.unitPrice ? String(l.unitPrice) : ''}
-                onChangeText={(t) => update(l.key, { unitPrice: Number(t.replace(/[^\d.]/g, '')) || 0 })}
-                keyboardType="decimal-pad"
-                placeholder="0"
-                placeholderTextColor="#9ca3af"
-                accessibilityLabel={`Price for ${l.productName}`}
-              />
-            </View>
-            {!compact && <Text style={styles.total}>{formatINR(lineTotal(l))}</Text>}
-          </View>
-          {l.estimateData && (
-            <View style={styles.estimate}>
-              <Ionicons name="construct-outline" size={13} color="#92400e" />
-              <Text style={styles.estimateText}>Estimate attached</Text>
-            </View>
-          )}
         </View>
       ))}
       <View style={styles.addWrap}>
@@ -105,22 +107,22 @@ const styles = StyleSheet.create({
   card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, overflow: 'hidden' },
   cardInvalid: { borderColor: '#fca5a5' },
   section: { fontSize: 12, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase', color: colors.textMuted, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 },
-  line: { borderTopWidth: 1, borderTopColor: '#f3f4f6', paddingHorizontal: 14, paddingVertical: 10, gap: 8 },
-  lineTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  name: { flex: 1, fontSize: 15, fontWeight: '500', color: colors.text },
-  remove: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  lineBottom: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  stepper: { flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, height: 42 },
-  step: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },
-  stepText: { fontSize: 20, color: '#374151' },
-  qty: { minWidth: 28, textAlign: 'center', fontSize: 16, fontWeight: '500', color: colors.text },
-  muted: { color: colors.textMuted },
-  priceBox: { flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, height: 42, paddingHorizontal: 10 },
-  rupee: { color: colors.textMuted, fontSize: 15, marginRight: 2 },
-  price: { flex: 1, fontSize: 16, color: colors.text, padding: 0 },
-  total: { fontSize: 15, fontWeight: '500', color: colors.text, minWidth: 70, textAlign: 'right' },
-  estimate: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 },
-  estimateText: { fontSize: 12, fontWeight: '700', color: '#92400e' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headRow: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#f9fafb', borderTopWidth: 1, borderTopColor: '#f3f4f6' },
+  head: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4, textTransform: 'uppercase', color: colors.textMuted },
+  line: { borderTopWidth: 1, borderTopColor: '#f3f4f6', paddingHorizontal: 12, paddingVertical: 8 },
+  colName: { flex: 1, minWidth: 0, gap: 3 },
+  colQty: { width: 44 },
+  colPrice: { width: 76 },
+  colTotal: { width: 74 },
+  colDel: { width: 28, height: 40, alignItems: 'center', justifyContent: 'center' },
+  center: { textAlign: 'center' },
+  right: { textAlign: 'right' },
+  name: { fontSize: 14, fontWeight: '500', color: colors.text },
+  input: { height: 40, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 0, fontSize: 15, color: colors.text },
+  total: { fontSize: 14, fontWeight: '500', color: colors.text, textAlign: 'right' },
+  estimate: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },
+  estimateText: { fontSize: 11, fontWeight: '700', color: '#92400e' },
   addWrap: { padding: 12, borderTopWidth: 1, borderTopColor: '#f3f4f6', gap: 6 },
   add: { height: 46, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: '#93c5fd', backgroundColor: '#f8fbff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   addText: { color: colors.primary, fontSize: 15, fontWeight: '500' },

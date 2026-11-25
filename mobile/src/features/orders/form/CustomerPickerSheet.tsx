@@ -38,10 +38,10 @@ export function CustomerPickerSheet({
 
   const search = useQuery({
     queryKey: ['picker', 'customers', query],
-    enabled: visible && query.length >= 2,
+    enabled: visible,
     queryFn: async ({ signal }) => {
       const customers = rows(await api.get<Paged<Row>>('/customers', { params: { query, limit: 20 }, signal }));
-      if (customers.length > 0) return { customers, contacts: [] as Row[] };
+      if (customers.length > 0 || !query) return { customers, contacts: [] as Row[] };
       const contacts = rows(await api.get<Paged<Row>>('/contacts', { params: { query, limit: 20 }, signal })).filter((c) =>
         c.name.toLowerCase().includes(query.toLowerCase()),
       );
@@ -84,12 +84,10 @@ export function CustomerPickerSheet({
             data={results}
             keyExtractor={(r) => `${r.source}-${r.id}`}
             ListEmptyComponent={
-              query.length < 2 ? (
-                <Text style={styles.hint}>Type at least 2 letters.</Text>
-              ) : search.isFetching ? (
+              search.isFetching ? (
                 <ActivityIndicator color={colors.primary} style={{ marginVertical: 16 }} />
               ) : (
-                <Text style={styles.hint}>No customer or contact named "{query}".</Text>
+                <Text style={styles.hint}>{query ? `No customer or contact named "${query}".` : 'No customers yet.'}</Text>
               )
             }
             renderItem={({ item }) => (
