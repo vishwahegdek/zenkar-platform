@@ -33,6 +33,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Fixed MOB-02; MOB-08 partly | `packages/shared`: one estimation engine for web + Android, golden-tested |
 | 2026-11-25 | Zenkar app upgraded to **Expo SDK 58** (RN 0.88, React 19.3) at the owner's request | expo-doctor 20/20, tsc clean, Android bundle OK. `ceo-tasks/` still on SDK 57 |
 | 2026-11-25 | MOB-01 in progress: login, API client, offline cache | API client checked against a real backend: 9/9 |
+| 2026-11-25 | **Deployed `8c4303e` to staging and production** (backend + web; migration `add_order_idempotency_key`) | Via `sudo deploy/deploy_remote.sh <env>` on the server. DB backups taken first (staging 2.5 MB, prod 3.2 MB in `~/zenkar-backups/`). Prod data identical before/after. Smoke tests pass on both; idempotency write-tested on staging only. Found OPS-02, OPS-03 |
 
 ---
 
@@ -125,6 +126,18 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Also:** production and staging both use `env_file: ../../.env`; check whether they share one file and secret (a staging token would then work on prod). Use a different secret per environment.
 - **Fix (on the server, per environment):** `openssl rand -base64 48` → set `JWT_SECRET=...` in that environment's `.env` → deploy. Rotating logs everyone out once (tokens last 7 days). Remove the now-unused `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` while there (BE-13).
 - **Check (on the server):** `grep -c '^JWT_SECRET=dev_secret_key_change_me' <path>/.env` → `0` for every environment, and the backend container stays up after deploy.
+
+#### OPS-02 · Production accepts the documented default admin password
+- **Status:** 🔴 Open · **Found:** 2026-11-25 (post-deploy smoke test) · *(deferred with OPS-01 by the owner's decision)*
+- **Problem:** `admin` / `admin123` (written in the repo's `TEST_CREDENTIALS.md`, REPO-01) logs into **production**. Combined with OPS-01 (prod has no `JWT_SECRET`, so it uses the public default), anyone who reads the repo can get in.
+- **Fix:** change the admin password on prod (and staging), then OPS-01. Remove `TEST_CREDENTIALS.md` (REPO-01).
+- **Check:** `POST https://order.zenkar.in/api/auth/login` with admin/admin123 → 401.
+
+#### OPS-03 · Deployment procedure doc doesn't match how the servers actually run
+- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Problem:** `deploy/deployment_procedure.md` says `cd ~/zenkar_platform_<env> && sudo docker compose pull/up`, which uses the untracked **root** `docker-compose.yml` on the server. The running containers were started from `deploy/<env>/docker-compose.yml` by `deploy/deploy_remote.sh` (the two files differ), which also takes the DB backup. The script must run with `sudo` (`~/zenkar-backups/staging` is root-owned). `docker compose pull` also refreshes `postgres:15-alpine`, so the DB containers get recreated on deploys (data is in volumes; verified intact 2026-11-25).
+- **Fix:** document `ssh vishwa@<server> 'cd ~/zenkar_platform_<env> && sudo bash deploy/deploy_remote.sh <env>'` as the deploy step; remove or align the root compose files on the server; consider pinning the Postgres image (e.g. `postgres:15.20-alpine`) so DB containers only change deliberately.
+- **Check:** procedure doc and the containers' `com.docker.compose.project.config_files` label point to the same file.
 
 #### BE-05 · CORS wide open
 - **Status:** 🔴 Open · **Found:** 2026-11-24
