@@ -3,8 +3,12 @@ import { NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { getJwtSecret } from './auth/jwt-secret';
 
 async function bootstrap() {
+  // Fail fast with a readable message before Nest wraps it in a DI error [BE-04]
+  getJwtSecret();
+
   const app = await NestFactory.create(AppModule);
   app.useGlobalPipes(
     new ValidationPipe({
