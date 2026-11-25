@@ -2,6 +2,7 @@ import { Link } from 'expo-router';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import { useAuth } from '@/lib/auth/AuthContext';
 import { API_URL } from '@/lib/config';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
@@ -42,7 +43,12 @@ export default function MoreScreen() {
         <Text style={[styles.rowText, { color: colors.danger }]}>Sign out</Text>
       </Pressable>
 
-      <Text style={styles.version}>Zenkar {Constants.expoConfig?.version ?? ''}</Text>
+      <Text style={styles.version}>
+        Zenkar {Constants.expoConfig?.version ?? ''}
+        {/* Which over-the-air update is running (none = the version installed from the APK) */}
+        {Updates.updateId && !Updates.isEmbeddedLaunch ? ` · update ${Updates.updateId.slice(0, 8)}` : ''}
+        {Updates.channel ? ` · ${Updates.channel}` : ''}
+      </Text>
     </ScreenContainer>
   );
 }
