@@ -2,6 +2,8 @@
 
 Future enhancements for the Zenkar Platform.
 
+> 🧹 **Code quality & tech debt backlog**: see [docs/TECH_DEBT.md](docs/TECH_DEBT.md).
+
 # Roadmap & Todo
 
 ## ✅ Validated & Completed (v1.2.1 Deployment)

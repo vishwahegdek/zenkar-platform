@@ -1,0 +1,194 @@
+# Tech Debt & Code Quality Progress Log
+
+Living backlog of code-quality issues found during reviews. Fixes are **not** done in order. They happen alongside feature work.
+
+## How tracking works (even if this doc is forgotten)
+1. **Every item has a stable ID** (e.g. `BE-01`, `MOB-03`). Put the ID in the commit message when fixing: `fix(ledger): move writes into tx [BE-01]`.
+   Later: `git log --oneline --grep='BE-01'` shows when/where it was fixed.
+2. **Every item has a `Check:`** command or observable condition that tells whether the issue still exists. To re-audit, re-run the checks; anything that no longer reproduces is fixed even if nobody ticked it.
+3. When an item is fixed, set `Status` to `✅ Fixed YYYY-MM-DD (commit/version)`. If found fixed during an audit, write `✅ Verified fixed YYYY-MM-DD (by audit)`.
+4. New findings go in a new dated **Review** section with fresh IDs. Never reuse an ID.
+
+**Status legend:** 🔴 Open · 🟡 In progress · ✅ Fixed · ⚪ Won't fix (give reason)
+
+---
+
+## Audit log
+| Date | Event | Notes |
+| :--- | :--- | :--- |
+| 2026-11-24 | Review #1: Whole codebase (backend + web) | Overall ~6/10. Items `BE-*`, `WEB-*`, `REPO-*` |
+| 2026-11-25 | Review #2: Android app (`mobile/`) | Items `MOB-*` |
+| 2026-11-25 | Review #3: Orders UI/UX (web) | Items `ORD-*`. Decision: Android-first; web in maintenance mode (see `docs/ANDROID_ROADMAP.md`) |
+
+---
+
+## Review #1: Whole codebase (2026-11-24)
+
+Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React Query, `Decimal` money columns, decent test count). Problems are discipline issues, not design issues.
+
+### P1: Data integrity
+
+#### BE-01 · Ledger writes can silently fail
+- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Where:** `backend/src/orders/orders.service.ts` (~L758–829, `recordDoubleEntry` calls)
+- **Problem:** Ledger entries for orders/payments are written outside the order's `$transaction`; errors are caught and only logged. An order/payment can save while its ledger entry doesn't, so the books drift silently.
+- **Fix:** Pass `tx` into `LedgerService` methods and write inside the same transaction; let failures roll back.
+- **Check:** `grep -n "Failed to record payment ledger\|Failed to update ledger" backend/src/orders/orders.service.ts` → should return nothing (or the catch should rethrow).
+
+#### BE-02 · Order unit-test mocks out of date for LedgerService
+- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Where:** `backend/src/orders/orders.service.spec.ts`
+- **Problem:** Tests pass while logging `ledgerService.deleteEntriesForSource is not a function`. The ledger path is untested and the swallowed errors (BE-01) hide it.
+- **Check:** `cd backend && npx jest src/orders 2>&1 | grep "is not a function"` → should return nothing.
+
+#### BE-03 · Quick-sale customer creation runs outside the order transaction
+- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Where:** `orders.service.ts` `create()`, call to `customersService.create(...)`
+- **Problem:** If the order fails afterwards, orphan customers/contacts remain.
+- **Fix:** Let `CustomersService.create` accept a `tx` client.
+- **Check:** The comment "runs outside the current transaction" is gone, and `customersService.create` receives `tx`.
+
+### P2: Security
+
+#### BE-04 · Hardcoded JWT / Google secret fallbacks
+- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Where:** `backend/src/auth/auth.module.ts:17`, `jwt.strategy.ts:12`, `google.strategy.ts:11`
+- **Problem:** `JWT_SECRET || 'dev_secret_key_change_me'`. If the env var is missing in prod, anyone can forge tokens.
+- **Fix:** Fail fast at startup if unset (ConfigService + validation).
+- **Check:** `grep -rn "dev_secret_key_change_me\|dummy_client_secret" backend/src` → nothing.
+
+#### BE-05 · CORS wide open
+- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Where:** `backend/src/main.ts` (`app.enableCors()` with no options)
+- **Check:** `grep -n "enableCors()" backend/src/main.ts` → nothing (should have an `origin` list).
+
+#### BE-06 · `$queryRawUnsafe` in dashboard
+- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Where:** `backend/src/dashboard/dashboard.service.ts:19`
+- **Problem:** Safe today (bound param), but one edit away from SQL injection. Use tagged `$queryRaw`.
+- **Check:** `grep -rn "queryRawUnsafe\|executeRawUnsafe" backend/src` → nothing.
+
+#### REPO-01 · `TEST_CREDENTIALS.md` committed (admin/admin123)
+- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Fix:** Ensure that account doesn't exist on staging/prod; remove the file.
+- **Check:** `git ls-files TEST_CREDENTIALS.md` → nothing.
+
+### P3: Maintainability
+
+#### REPO-02 · God files
+- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Where (lines at time of finding):** `frontend/src/pages/WoodEstimator.jsx` (1455), `mobile/src/ceo-tasks/CeoTaskManager.js` (1320), `backend/src/orders/orders.service.ts` (1303), `frontend/src/components/OrderItemEstimateModal.jsx` (1133), `ExpenseAnalytics.jsx` (973), `OrderDetails.jsx` (904), `ledger.service.ts` (715)
+- **Check:** `git ls-files '*.ts' '*.js' '*.jsx' | grep -v node_modules | xargs wc -l | sort -rn | head` → target: nothing over ~600 lines.
+
+#### BE-07 · Loose typing in backend
+- **Status:** 🔴 Open · **Found:** 2026-11-24 · **Baseline:** ~102 occurrences
+- **Fix:** Tighten DTOs (e.g. `status` as an enum in `CreateOrderDto` instead of upper-casing strings in the service).
+- **Check:** `grep -rn ": any\|as any" backend/src | wc -l` → trending down from 102.
+
+#### WEB-01 · Frontend is untyped JS
+- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Fix:** Gradual TS migration starting with `api.js` and `utils/`.
+- **Check:** `ls frontend/tsconfig.json` exists and `src/api.ts` exists.
+
+### P4: Cleanup
+
+| ID | Item | Status | Check |
+| :--- | :--- | :--- | :--- |
+| BE-08 | Remove no-op `onModuleInit` with commented-out migration in `orders.service.ts` | 🔴 Open | `grep -n "onModuleInit" backend/src/orders/orders.service.ts` → nothing |
+| BE-09 | Replace `console.log/error` in services with Nest `Logger` (baseline 11) | 🔴 Open | `grep -rn "console\." backend/src \| wc -l` → 0 |
+| BE-10 | Remove unused deps `mongoose`, `minio`, `@types/minio` | 🔴 Open | `grep -n "mongoose\|minio" backend/package.json` → nothing |
+| WEB-02 | Deduplicate `frontend/e2e/contacts.spec.js` vs `.ts` | 🔴 Open | `ls frontend/e2e/contacts.spec.js` → missing |
+| REPO-03 | Tidy repo root: move loose docs to `docs/`, remove stray `test-transfer.js` | 🔴 Open | `ls *.md` at root → only README/CHANGELOG |
+| REPO-04 | Pin Filebrowser image (not `:latest`) in `deploy/LOCAL_SERVER_TODO.md` | 🔴 Open | `grep -n "filebrowser:latest" deploy/` → nothing |
+| REPO-05 | Replace absolute `file:///home/vishwa/...` link in `deploy/LOCAL_SERVER.md` | 🔴 Open | `grep -rn "file:///" deploy/` → nothing |
+
+---
+
+## Review #2: Android app `mobile/` (2026-11-25)
+
+**What the app is:** Standalone offline Expo app (Expo SDK 57, RN 0.86, React 19), "Zenkar Wood Estimator" (`in.zenkar.woodestimator`). Two features: wood estimator and CEO task manager. All data lives in AsyncStorage on the device.
+
+**What's right (keep these):** current SDK; sensible EAS profiles (`preview` → APK, `production` → AAB); no committed `android/`/`ios/` (CNG), keystores gitignored; proper adaptive + monochrome icons; offline-first with safe fallbacks; versioned estimation engine (`ESTIMATION_ENGINE_VERSION`); WhatsApp-formatted share.
+
+#### MOB-01 · App never talks to the backend
+- **Status:** 🔴 Open · **Found:** 2026-11-25 · *(Architectural decision needed: should the app become a backend client with login, synced estimates and live prices?)*
+- **Problem:** No `fetch`/network calls anywhere. Estimates, wood prices and tasks exist only on one phone; lost if the phone is reset; never reach the order book. An unused API URL setting in `mobile/src/utils/storage.js:~113` defaults to **`https://orderdemo.zenkar.in/api`** (demo, not prod).
+- **Check:** `grep -rn "fetch(" mobile/src mobile/App.js` → non-empty once sync exists; `grep -rn "orderdemo" mobile/` → nothing.
+
+#### MOB-02 · Estimation engine copy-pasted between web and mobile
+- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Where:** `mobile/src/utils/estimationEngine.js` and `frontend/src/utils/estimationEngine.js` (byte-identical, 291 lines each)
+- **Problem:** A fix in one copy makes web and mobile quotes disagree on price.
+- **Fix:** Extract to a shared package (e.g. `packages/estimation-engine`) used by both.
+- **Check:** `ls mobile/src/utils/estimationEngine.js frontend/src/utils/estimationEngine.js` → at most one exists (others import the shared one).
+
+#### MOB-03 · Wood prices hardcoded per device
+- **Status:** 🔴 Open · **Found:** 2026-11-25 · *(depends on MOB-01)*
+- **Where:** `DEFAULT_WOOD_TYPES` in `mobile/src/utils/storage.js`
+- **Problem:** Price changes must be made by hand on each phone; they diverge from backend `wood-types`.
+- **Check:** Prices are fetched from the backend `/wood-types` endpoint; the hardcoded list is only an offline fallback.
+
+#### MOB-04 · `expo-doctor` failures (3 checks)
+- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Problems:**
+  - `splash` key in `app.json` is invalid for SDK 57 → splash config ignored (use the `expo-splash-screen` config plugin).
+  - **Missing `expo-font`** peer dep of `@expo/vector-icons` → *may crash in the real APK outside Expo Go*.
+  - `expo` 57.0.27, expected ~57.0.34.
+- **Check:** `cd mobile && npx expo-doctor` → all checks pass.
+
+#### MOB-05 · No navigation library; oversized screen files
+- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Where:** `mobile/App.js` (425 lines, 13 `useState`), manual tab switching via `BottomNavBar`; `CeoTaskManager.js` (1320 lines)
+- **Fix:** Adopt Expo Router (as `AGENTS.md` intends); move estimator state into a hook/context.
+- **Check:** `ls mobile/src/app/_layout.*` exists.
+
+#### MOB-06 · `mobile/AGENTS.md` doesn't match reality
+- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Problem:** Says Expo Router, TypeScript, `tsc`, `expo lint`. The app is plain JS with no router, no tsconfig and no lint config. Misleads agents and developers.
+- **Fix:** Either migrate (MOB-05, TS) or update AGENTS.md to describe the current setup.
+- **Check:** Claims in `mobile/AGENTS.md` match the code (`ls mobile/tsconfig.json`, `mobile/src/app/`).
+
+#### MOB-07 · Release versioning not configured
+- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Problem:** No `android.versionCode` / `autoIncrement` in `eas.json`; `app.json` version stuck at 1.0.0. Updates may not install over old APKs or upload to Play. Keystore management undocumented.
+- **Fix:** `"cli": {"appVersionSource": "remote"}` + `"autoIncrement": true` on the production profile; document keystore (EAS-managed?).
+- **Check:** `grep -n "autoIncrement\|versionCode" mobile/eas.json mobile/app.json` → non-empty.
+
+#### MOB-08 · Zero tests in mobile
+- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Problem:** The estimation engine is pure money-calculating functions, the easiest and highest-value thing to unit-test. No tests in either copy.
+- **Check:** `find mobile frontend/src -name "estimationEngine*.test.*"` → non-empty (or tests in the shared package from MOB-02).
+
+#### MOB-09 · CEO task manager bundled into the shop-floor estimator app
+- **Status:** 🔴 Open · **Found:** 2026-11-25 · **Decided 2026-11-25:** CEO task manager is separate from the Zenkar app; move it to its own Expo project.
+- **Problem:** A personal task tool ships to anyone given the APK; no login protects it.
+- **Fix options:** Separate app, or put it behind auth once MOB-01 exists.
+- **Check:** `mobile/src/ceo-tasks/` is gone from this app, or gated behind login.
+
+---
+
+## Review #3: Orders UI/UX, web (2026-11-25)
+
+**Decision taken in this review:** The final product is the **"Zenkar" Android app** (Orders, Expenses, Labour first). The web app goes into maintenance mode. Each item is tagged:
+- **[API]**: backend change, needed by the Android app → fix during backend readiness.
+- **[Web-maint]**: wrong data or hygiene on web → fix only if cheap/important.
+- **[App brief]**: not fixed on web; becomes a requirement for the Android Orders screens.
+
+**What's right (carry into the app):** mobile cards vs desktop table, URL-persisted filters/search, debounced search, back button closes modals (hash/query-driven), inline "+ Create" customer/product, estimate badges & attach-estimate CTA, print + WhatsApp share, three status badges on details.
+
+| ID | Tag | Item | Where | Status | Check |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| ORD-01 | [API] | Filter chips filter only the loaded page (client-side after fetching 20). "Ready" can show empty while ready orders exist on later pages. Add a server-side `filter` param. | `frontend/src/pages/OrdersList.jsx` (`filteredOrders`), `backend/src/orders` `findAll` | 🔴 Open | `GET /api/orders?filter=Ready` returns only READY orders across all pages |
+| ORD-02 | [Web-maint] | "Due Date" column renders `orderDate` | `OrdersList.jsx` desktop table, last `<td>` | 🔴 Open | `grep -n "order.orderDate" frontend/src/pages/OrdersList.jsx` → nothing under the Due Date column |
+| ORD-03 | [API] | Double-tap Save creates duplicate orders: no in-flight guard on Save/FAB, no server idempotency | `OrderForm.jsx` `saveOrder`; `POST /orders` | 🔴 Open | `POST /orders` accepts an idempotency key; repeat returns the same order |
+| ORD-04 | [API] | Status changes from the list via inline `<select>` per row; one mis-tap changes status; CLOSED writes off the balance behind just `window.confirm`; mutation has no error/success toast | `OrdersList.jsx` `StatusSelect` | 🔴 Open | Server enforces allowed status transitions; no inline status select in list UIs |
+| ORD-05 | [API] | Search not URL-encoded (`&search=${...}`), breaks on `&`, `#`, `+` | `OrdersList.jsx` `queryFn` | 🔴 Open | `grep -n 'search=\${' frontend/src/pages/OrdersList.jsx` → nothing |
+| ORD-06 | [API] | Two overlapping status systems (order `status` DELIVERED vs `deliveryStatus` FULLY_DELIVERED); "Delivered" filter merges both | `OrdersList.jsx`, Prisma `Order` | 🔴 Open | API exposes one derived `stage` field used by clients |
+| ORD-07 | [App brief] | After save, user lands on the list, not the order; unused `createdOrderId` "New → Edit" logic | `OrderForm.jsx` | 🔴 Open | App: save navigates to the order details |
+| ORD-08 | [App brief] | No unsaved-changes protection; estimator round-trip relies on `location.state`; a refresh loses the form | `OrderForm.jsx` | 🔴 Open | App: drafts auto-saved and restored |
+| ORD-09 | [App brief] | `toLocaleString()` without `'en-IN'`; Balance red even at ₹0 | `OrdersList.jsx`, `OrderDetails.jsx`, `OrderItemsTable.jsx` | 🔴 Open | Shared `formatINR()` used everywhere |
+| ORD-10 | [App brief] | No chip counts, sorting, date-range filter, order date on mobile cards, or outstanding-balance summary | `OrdersList.jsx` | 🔴 Open | App list has counts, sort, date range, outstanding total |
+| ORD-11 | [App brief] | Mixed feedback: `alert()` for missing phone in WhatsApp share, `window.confirm`, toasts | `OrderDetails.jsx` `handleWhatsAppShare` | 🔴 Open | App uses toasts + confirm sheets only |
+| ORD-12 | [Web-maint] | Duplicate `formatEstimateBadge` (L~100) and string-matching `isEligibleForEstimate` (`includes('door')`) vs `utils/productEstimateHelpers.js` | `OrderDetails.jsx` | 🔴 Open | `grep -n "const formatEstimateBadge" frontend/src/pages/OrderDetails.jsx` → nothing |
+| ORD-13 | [Web-maint] | Leftover dev chatter comments ("The tool call before this one SUCCEEDED…") and `console.log("Printing...")` | `OrderDetails.jsx` ~L25–29, ~L143 | 🔴 Open | `grep -n "tool call\|Printing\.\.\." frontend/src/pages/OrderDetails.jsx` → nothing |
+| ORD-14 | [App brief] | Mobile list cards are clickable `<div>`s (not keyboard accessible, no focus state) | `OrdersList.jsx` mobile view | 🔴 Open | App rows are proper pressables with accessibility labels |
