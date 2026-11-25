@@ -9,25 +9,25 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Estimator Components
-import Header from './src/components/Header';
-import TemplateSelector from './src/components/TemplateSelector';
-import WoodTypeSelector from './src/components/WoodTypeSelector';
-import DoorFrameForm from './src/components/DoorFrameForm';
-import CustomBlocksForm from './src/components/CustomBlocksForm';
-import LabourCarvingSection from './src/components/LabourCarvingSection';
-import StickySummaryBar from './src/components/StickySummaryBar';
-import SummaryDetailModal from './src/components/SummaryDetailModal';
-import SavedEstimatesModal from './src/components/SavedEstimatesModal';
-import WoodTypesModal from './src/components/WoodTypesModal';
+import Header from '../../components/Header';
+import TemplateSelector from '../../components/TemplateSelector';
+import WoodTypeSelector from '../../components/WoodTypeSelector';
+import DoorFrameForm from '../../components/DoorFrameForm';
+import CustomBlocksForm from '../../components/CustomBlocksForm';
+import LabourCarvingSection from '../../components/LabourCarvingSection';
+import StickySummaryBar from '../../components/StickySummaryBar';
+import SummaryDetailModal from '../../components/SummaryDetailModal';
+import SavedEstimatesModal from '../../components/SavedEstimatesModal';
+import WoodTypesModal from '../../components/WoodTypesModal';
 
 
 // Utilities
-import { calculateEstimate, ESTIMATION_ENGINE_VERSION } from './src/utils/estimationEngine';
-import { Storage, DEFAULT_WOOD_TYPES } from './src/utils/storage';
-import { shareEstimate } from './src/utils/shareUtils';
+import { calculateEstimate, ESTIMATION_ENGINE_VERSION } from '../../utils/estimationEngine';
+import { Storage, DEFAULT_WOOD_TYPES } from '../../utils/storage';
+import { shareEstimate } from '../../utils/shareUtils';
 
 const STANDARD_BLOCKS = {
   custom: [{ id: 'b1', pcs: '1', l: '', lu: 'ft', w: '', wu: 'in', t: '', tu: 'in' }],
@@ -378,13 +378,8 @@ function MainApp() {
   );
 }
 
-export default function App() {
-  return (
-    <SafeAreaProvider>
-      <MainApp />
-    </SafeAreaProvider>
-  );
-}
+// Expo Router's root layout provides the SafeAreaProvider.
+export default MainApp;
 
 const styles = StyleSheet.create({
   rootContainer: {

@@ -29,6 +29,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Fixed BE-11 · added `GET /api/health` (public: API + DB check) | orders e2e 10/10 |
 | 2026-11-25 | Stage system (ORD-06 `stage`, ORD-04 `allowedStatusChanges`) and the ORD-16 fix added, then **reverted at the owner's request** | Statuses stay as before; found ORD-16 remains open |
 | 2026-11-25 | Fixed MOB-09 (CEO tasks → `ceo-tasks/`) | Start of Step 3 (app foundation) |
+| 2026-11-25 | Fixed MOB-04, MOB-06, MOB-07; MOB-05 in progress | `mobile/` is now the Zenkar app: Expo Router + TypeScript, tabs scaffolded, expo-doctor 21/21 |
 
 ---
 
@@ -194,7 +195,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Check:** Prices are fetched from the backend `/wood-types` endpoint; the hardcoded list is only an offline fallback.
 
 #### MOB-04 · `expo-doctor` failures (3 checks)
-- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=MOB-04`). `splash` key removed, `expo-font` installed, `expo` 57.0.34; also pinned SDK-compatible `react-dom` 19.2.3, `react-native-worklets` 0.10.1, `react-native-reanimated` 4.5.1 (npm had pulled newer optional peers → ERESOLVE), `typescript` ~6.0.3, `@types/react` ~19.2.4. `npx expo-doctor`: 21/21. · **Found:** 2026-11-25
 - **Problems:**
   - `splash` key in `app.json` is invalid for SDK 57 → splash config ignored (use the `expo-splash-screen` config plugin).
   - **Missing `expo-font`** peer dep of `@expo/vector-icons` → *may crash in the real APK outside Expo Go*.
@@ -202,19 +203,19 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Check:** `cd mobile && npx expo-doctor` → all checks pass.
 
 #### MOB-05 · No navigation library; oversized screen files
-- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Status:** 🟡 In progress 2026-11-25 (`git log --grep=MOB-05`). Expo Router in `src/app/` with bottom tabs Orders · Expenses · Labour · More (module screens are placeholders) and the Wood Estimator under More → `/estimator`. `App.js` → `src/features/estimator/EstimatorScreen.js` (unchanged JS). Still to do: split the estimator's state out of the 400-line screen when it's reworked. · **Found:** 2026-11-25
 - **Where:** `mobile/App.js` (425 lines, 13 `useState`), manual tab switching via `BottomNavBar`; `CeoTaskManager.js` (1320 lines)
 - **Fix:** Adopt Expo Router (as `AGENTS.md` intends); move estimator state into a hook/context.
 - **Check:** `ls mobile/src/app/_layout.*` exists.
 
 #### MOB-06 · `mobile/AGENTS.md` doesn't match reality
-- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=MOB-06`). The project now uses Expo Router + TypeScript as AGENTS.md says; AGENTS.md gained a project section (scope, legacy JS, API rules, typed-routes and npm peer gotchas) and no longer tells agents to run `expo lint` (not set up). · **Found:** 2026-11-25
 - **Problem:** Says Expo Router, TypeScript, `tsc`, `expo lint`. The app is plain JS with no router, no tsconfig and no lint config. Misleads agents and developers.
 - **Fix:** Either migrate (MOB-05, TS) or update AGENTS.md to describe the current setup.
 - **Check:** Claims in `mobile/AGENTS.md` match the code (`ls mobile/tsconfig.json`, `mobile/src/app/`).
 
 #### MOB-07 · Release versioning not configured
-- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=MOB-07`). `eas.json`: `cli.appVersionSource: remote` + `autoIncrement` on production. App is now **Zenkar** (`in.zenkar.app`, scheme `zenkar`). Keystore: EAS-managed on the first `eas build` (no EAS project linked yet; `eas init` will add `extra.eas.projectId`). · **Found:** 2026-11-25
 - **Problem:** No `android.versionCode` / `autoIncrement` in `eas.json`; `app.json` version stuck at 1.0.0. Updates may not install over old APKs or upload to Play. Keystore management undocumented.
 - **Fix:** `"cli": {"appVersionSource": "remote"}` + `"autoIncrement": true` on the production profile; document keystore (EAS-managed?).
 - **Check:** `grep -n "autoIncrement\|versionCode" mobile/eas.json mobile/app.json` → non-empty.
