@@ -44,3 +44,6 @@ Summary vs previous period, trend, by category, top payees, largest expenses. Ou
 - **Edit** the same screen preloaded, plus **Delete** with a confirm (new vs web; can be dropped).
 - **Categories** reachable from the book's menu: list + add.
 - Not in the first release: analytics, bill photos (roadmap item; needs an upload endpoint for expenses).
+
+## Built in the app (2026-11-25, mockups approved)
+`mobile/src/app/(tabs)/expenses.tsx` (book), `app/expenses/new.tsx` (same-day draft, Idempotency-Key), `app/expenses/[id].tsx` (edit + delete), `app/expenses/categories.tsx`; helpers in `mobile/src/features/expenses/`. Needs the backend from `eec9afe`/`b56c43a` for the paid-from account on list rows, most-used category order and "Remove payee"; against an older server those degrade quietly (no account on rows, categories A–Z, payee kept).

@@ -33,7 +33,11 @@ export default function TabsLayout() {
         // The orders screen draws its own header (search, Active/History tabs)
         options={{ title: 'Orders', headerShown: false, tabBarIcon: tabIcon('cube-outline') }}
       />
-      <Tabs.Screen name="expenses" options={{ title: 'Expenses', tabBarIcon: tabIcon('receipt-outline') }} />
+      <Tabs.Screen
+        name="expenses"
+        // Draws its own header (search, period switcher)
+        options={{ title: 'Expenses', headerShown: false, tabBarIcon: tabIcon('receipt-outline') }}
+      />
       <Tabs.Screen name="labour" options={{ title: 'Labour', tabBarIcon: tabIcon('people-outline') }} />
       <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: tabIcon('ellipsis-horizontal') }} />
     </Tabs>

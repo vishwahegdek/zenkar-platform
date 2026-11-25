@@ -35,6 +35,9 @@ function RootNavigator() {
         <Stack.Screen name="orders/[id]" options={{ title: 'Order' }} />
         <Stack.Screen name="orders/new" options={{ title: 'New order' }} />
         <Stack.Screen name="quick-sale" options={{ title: 'Quick Sale' }} />
+        <Stack.Screen name="expenses/new" options={{ title: 'New expense' }} />
+        <Stack.Screen name="expenses/[id]" options={{ title: 'Edit expense' }} />
+        <Stack.Screen name="expenses/categories" options={{ title: 'Categories' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />

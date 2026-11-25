@@ -43,6 +43,11 @@ export function usePaymentAccounts() {
   quick.sort((a, b) => Number(b.subType === 'CASH') - Number(a.subType === 'CASH'));
 
   return {
+    /** Name to show for any account (e.g. the one an expense was paid from), nickname first. */
+    labelFor: (id: number | null | undefined) => {
+      const a = id == null ? undefined : all.find((x) => x.id === id);
+      return a ? label(a) : null;
+    },
     quick: quick.map(toOption),
     more: more.map(toOption),
     isLoading: accounts.isPending || settings.isPending,
