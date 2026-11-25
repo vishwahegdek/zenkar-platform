@@ -1,6 +1,6 @@
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/api';
-import type { OrdersPage, OrderView } from './types';
+import type { ItemStatus, Order, OrdersPage, OrderStatus, OrderView } from './types';
 
 export const ordersKeys = {
   all: ['orders'] as const,
@@ -21,5 +21,59 @@ export function useOrdersList(view: OrderView, filter: string, search: string) {
       }),
     initialPageParam: 1,
     getNextPageParam: (last) => (last.meta.page < last.meta.totalPages ? last.meta.page + 1 : undefined),
+  });
+}
+
+// ---------- Order details + changes ----------
+
+export function useOrder(id: string) {
+  return useQuery({
+    queryKey: ordersKeys.detail(id),
+    queryFn: ({ signal }) => api.get<Order>(`/orders/${encodeURIComponent(id)}`, { signal }),
+  });
+}
+
+/** After any change: refresh this order and every orders list (counts, balances). */
+function useInvalidateOrder(id: string) {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: ordersKeys.detail(id) }),
+      qc.invalidateQueries({ queryKey: ['orders', 'list'] }),
+    ]);
+}
+
+export function useUpdateOrderStatus(id: string) {
+  const invalidate = useInvalidateOrder(id);
+  return useMutation({
+    mutationFn: (status: OrderStatus) => api.patch<Order>(`/orders/${id}`, { status }),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateItemStatus(orderId: string) {
+  const invalidate = useInvalidateOrder(orderId);
+  return useMutation({
+    mutationFn: ({ itemId, status }: { itemId: number; status: ItemStatus }) =>
+      api.patch(`/orders/items/${itemId}/status`, { status }),
+    onSuccess: invalidate,
+  });
+}
+
+export type NewPayment = { amount: number; date: string; note?: string; accountId: number };
+
+export function useAddPayment(orderId: string) {
+  const invalidate = useInvalidateOrder(orderId);
+  return useMutation({
+    mutationFn: (p: NewPayment) => api.post(`/orders/${orderId}/payments`, p),
+    onSuccess: invalidate,
+  });
+}
+
+export function useUpdateDiscount(orderId: string) {
+  const invalidate = useInvalidateOrder(orderId);
+  return useMutation({
+    mutationFn: (discount: number) => api.patch(`/orders/${orderId}`, { discount }),
+    onSuccess: invalidate,
   });
 }

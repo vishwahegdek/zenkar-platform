@@ -1,4 +1,4 @@
-import type { DeliveryStatus, ItemStatus, OrderStatus, PaymentStatus } from './types';
+import type { DeliveryStatus, ItemStatus, Order, OrderStatus, PaymentStatus } from './types';
 
 // Labels and colours copied from the web (OrdersList.jsx / OrderDetails.jsx StatusBadge,
 // ProductionPage.jsx) so the app reads the same. Tailwind shades → hex.
@@ -41,3 +41,15 @@ export const ITEM_STATUS: Record<ItemStatus, BadgeStyle> = {
   READY: { label: 'Ready', ...yellow },
   DELIVERED: { label: 'Delivered', ...green },
 };
+
+/**
+ * The stored `paymentStatus` is never recalculated by the backend (every order stays UNPAID;
+ * ORD-18), so derive it from the amounts, with the same rule as the backend's own
+ * calculatePaymentStatusLogic: nothing owed → Paid; something paid → Part Paid; else Unpaid.
+ */
+export function derivePaymentStatus(order: Pick<Order, 'totalAmount' | 'paidAmount' | 'remainingBalance'>): PaymentStatus {
+  const total = Number(order.totalAmount || 0);
+  if (total > 0 && Number(order.remainingBalance) <= 0) return 'FULLY_PAID';
+  if (Number(order.paidAmount || 0) > 0) return 'PARTIALLY_PAID';
+  return 'UNPAID';
+}
