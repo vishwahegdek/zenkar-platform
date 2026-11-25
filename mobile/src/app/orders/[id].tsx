@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/components/ui/Badge';
@@ -15,6 +15,9 @@ import type { ItemStatus, Order, OrderItem, OrderStatus } from '@/features/order
 import { ApiError } from '@/lib/api';
 import { formatINR, formatShortDate } from '@/lib/format';
 import { colors } from '@/theme/colors';
+
+// Item statuses are hidden for now (owner, 2026-11-25); flip to bring the per-item status chip back.
+const SHOW_ITEM_STATUS = false;
 
 type SheetName = 'status' | 'payment' | 'discount' | { item: OrderItem } | null;
 
@@ -49,6 +52,7 @@ function estimateLabel(data: Record<string, unknown>): string {
 
 export default function OrderDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const insets = useSafeAreaInsets();
   const query = useOrder(id);
   const updateStatus = useUpdateOrderStatus(id);
@@ -87,7 +91,22 @@ export default function OrderDetailsScreen() {
 
   return (
     <>
-      <Stack.Screen options={{ title }} />
+      <Stack.Screen
+        options={{
+          title,
+          headerRight: () => (
+            <Pressable
+              onPress={() => router.push({ pathname: '/orders/edit/[id]', params: { id: String(order.id) } })}
+              style={styles.headerBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Edit order"
+              hitSlop={6}
+            >
+              <Ionicons name="create-outline" size={22} color={colors.text} />
+            </Pressable>
+          ),
+        }}
+      />
       <ScreenContainer>
         <ScrollView
           contentContainerStyle={[styles.content, { paddingBottom: 100 + insets.bottom }]}
@@ -161,7 +180,7 @@ export default function OrderDetailsScreen() {
             )}
           </View>
 
-          {/* Items with per-item status */}
+          {/* Items (per-item status hidden: SHOW_ITEM_STATUS) */}
           <View style={[styles.card, styles.noPad]}>
             <Text style={styles.section}>Items · {items.length}</Text>
             {items.map((item) => {
@@ -177,6 +196,7 @@ export default function OrderDetailsScreen() {
                     <Text style={styles.muted}>
                       {Number(item.quantity)} × {formatINR(item.unitPrice)}
                     </Text>
+                    {SHOW_ITEM_STATUS && (
                     <Pressable
                       onPress={() => setSheet({ item })}
                       style={[styles.itemStatus, { backgroundColor: st.bg, borderColor: st.border }]}
@@ -186,6 +206,7 @@ export default function OrderDetailsScreen() {
                       <Text style={[styles.itemStatusText, { color: st.fg }]}>{st.label}</Text>
                       <Ionicons name="chevron-down" size={12} color={st.fg} />
                     </Pressable>
+                    )}
                   </View>
                   {item.estimateData && (
                     <View style={styles.estimate}>
@@ -219,7 +240,19 @@ export default function OrderDetailsScreen() {
           {/* Payments */}
           {payments.length > 0 && (
             <View style={[styles.card, styles.noPad]}>
-              <Text style={styles.section}>Payments</Text>
+              <View style={styles.sectionRow}>
+                <Text style={[styles.section, { flex: 1 }]}>Payments</Text>
+                <Pressable
+                  onPress={() => router.push({ pathname: '/orders/payments/[id]', params: { id: String(order.id) } })}
+                  style={styles.sectionAction}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit payments"
+                  hitSlop={6}
+                >
+                  <Ionicons name="create-outline" size={16} color={colors.primary} />
+                  <Text style={styles.sectionActionText}>Edit</Text>
+                </Pressable>
+              </View>
               {payments.map((p) => (
                 <View key={p.id} style={styles.payment}>
                   <Text style={styles.muted}>
@@ -294,6 +327,10 @@ function Row({ label, value, color }: { label: string; value: string; color?: st
 }
 
 const styles = StyleSheet.create({
+  headerBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  sectionRow: { flexDirection: 'row', alignItems: 'center', paddingRight: 8 },
+  sectionAction: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, paddingHorizontal: 8 },
+  sectionActionText: { color: colors.primary, fontSize: 14, fontWeight: '500' },
   content: { padding: 12, gap: 12 },
   center: { alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24 },
   card: { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1, borderRadius: 14, padding: 14, gap: 10 },

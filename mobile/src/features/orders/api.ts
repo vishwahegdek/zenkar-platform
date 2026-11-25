@@ -87,3 +87,23 @@ export function useCreateOrder() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['orders', 'list'] }),
   });
 }
+
+/** Edit an order (customer, dates, notes, and items only when they changed). Same endpoint as the web's Edit Order. */
+export function useUpdateOrder(id: string) {
+  const invalidate = useInvalidateOrder(id);
+  return useMutation({
+    mutationFn: (body: Record<string, unknown>) => api.patch<Order>(`/orders/${id}`, body),
+    onSuccess: invalidate,
+  });
+}
+
+export type PaymentEdit = { id?: number; amount: number; date: string; note?: string; accountId: number };
+
+/** Replace all of an order's payments (the web's "Manage Payments"); ledger rewritten server-side in one transaction. */
+export function useSyncPayments(id: string) {
+  const invalidate = useInvalidateOrder(id);
+  return useMutation({
+    mutationFn: (payments: PaymentEdit[]) => api.patch(`/orders/${id}/payments`, { payments }),
+    onSuccess: invalidate,
+  });
+}

@@ -89,6 +89,18 @@ export function LineItemsEditor({
               <Ionicons name="trash-outline" size={18} color="#dc2626" />
             </Pressable>
           </View>
+          <View style={styles.noteRow}>
+            <Ionicons name="create-outline" size={14} color={l.description ? '#4b5563' : '#9ca3af'} />
+            <TextInput
+              style={styles.note}
+              value={l.description ?? ''}
+              onChangeText={(description) => update(l.key, { description })}
+              placeholder="Add a note (size, finish, glass…)"
+              placeholderTextColor="#9ca3af"
+              multiline
+              accessibilityLabel={`Note for ${l.productName}`}
+            />
+          </View>
         </View>
       ))}
       <View style={styles.addWrap}>
@@ -119,6 +131,8 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   right: { textAlign: 'right' },
   name: { fontSize: 14, fontWeight: '500', color: colors.text },
+  noteRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, paddingLeft: 2 },
+  note: { flex: 1, minHeight: 32, fontSize: 13, color: '#374151', paddingVertical: 4, paddingHorizontal: 0 },
   input: { height: 40, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 8, paddingHorizontal: 6, paddingVertical: 0, fontSize: 15, color: colors.text },
   total: { fontSize: 14, fontWeight: '500', color: colors.text, textAlign: 'right' },
   estimate: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 3, backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 1 },

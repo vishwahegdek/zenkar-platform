@@ -15,6 +15,8 @@ export type LineItem = {
   unitPrice: number;
   estimateData?: Record<string, unknown> | null;
   savedEstimateId?: number | null;
+  /** Per-item note (the web's "Notes" line under each product), stored as order_items.description */
+  description?: string;
 };
 
 export const lineTotal = (l: LineItem) => l.quantity * l.unitPrice;
@@ -28,6 +30,7 @@ export const toOrderItems = (lines: LineItem[]) =>
     quantity: l.quantity,
     unitPrice: l.unitPrice,
     lineTotal: lineTotal(l),
+    description: l.description?.trim() || undefined,
     estimateData: l.estimateData ?? undefined,
     savedEstimateId: l.savedEstimateId ?? undefined,
   }));

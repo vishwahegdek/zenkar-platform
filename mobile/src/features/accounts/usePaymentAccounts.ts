@@ -43,6 +43,8 @@ export function usePaymentAccounts() {
   quick.sort((a, b) => Number(b.subType === 'CASH') - Number(a.subType === 'CASH'));
 
   return {
+    /** The Cash account: where the server books a payment that has no account. */
+    cashId: all.find((a) => a.subType === 'CASH')?.id ?? null,
     /** Name to show for any account (e.g. the one an expense was paid from), nickname first. */
     labelFor: (id: number | null | undefined) => {
       const a = id == null ? undefined : all.find((x) => x.id === id);

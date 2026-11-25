@@ -26,6 +26,7 @@ export type OrderItem = {
   lineTotal: Money;
   status: ItemStatus;
   estimateData?: Record<string, unknown> | null;
+  savedEstimateId?: number | null;
   product?: { id: number; name: string; category?: { name: string } | null } | null;
 };
 
