@@ -21,6 +21,7 @@ import {
 } from '@prisma/client';
 import { InventoryService } from '../inventory/inventory.service';
 import { LedgerService } from '../ledger/ledger.service';
+import { allowedStatusChanges, deriveOrderStage } from './order-stage';
 import {
   ORDER_FILTERS,
   countOrdersByFilter,
@@ -691,6 +692,13 @@ export class OrdersService implements OnModuleInit {
       paidAmount: totalPayments,
       advanceAmount: totalPayments, // Backward compatibility for Frontend
       remainingBalance: totalAmount - totalPayments - discount,
+      // One status for clients + the manual changes to offer (additive fields) [ORD-06] [ORD-04]
+      ...(order?.status
+        ? {
+            stage: deriveOrderStage(order),
+            allowedStatusChanges: allowedStatusChanges(order.status),
+          }
+        : {}),
     };
   }
 
@@ -1142,14 +1150,8 @@ export class OrdersService implements OnModuleInit {
       return DeliveryStatus.FULLY_DELIVERED;
     if (distinct.has(ItemStatus.DELIVERED))
       return DeliveryStatus.PARTIALLY_DELIVERED;
-    if (
-      distinct.has(ItemStatus.READY) ||
-      distinct.has(ItemStatus.IN_PRODUCTION)
-    )
-      return DeliveryStatus.IN_PRODUCTION;
-    // If some ready and some confirmed? Still IN_PRODUCTION or READY?
-    // "In Production': At least one item 'In Production' or 'Ready'." from plan.
-
+    // "In Production": at least one item In Production or Ready; "Ready": all items Ready.
+    // (An early return here used to make READY unreachable. [ORD-16])
     if (
       items.some(
         (i) =>
