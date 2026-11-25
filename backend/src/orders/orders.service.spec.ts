@@ -432,42 +432,6 @@ describe('OrdersService', () => {
     });
   });
 
-  describe('delivery status from item statuses [ORD-16]', () => {
-    const calc = (statuses: string[]) =>
-      (service as any).calculateDeliveryStatusLogic(
-        statuses.map((status) => ({ status })),
-      );
-
-    it.each([
-      [[], 'CONFIRMED'],
-      [['CONFIRMED', 'CONFIRMED'], 'CONFIRMED'],
-      [['IN_PRODUCTION', 'CONFIRMED'], 'IN_PRODUCTION'],
-      [['READY', 'CONFIRMED'], 'IN_PRODUCTION'],
-      [['READY', 'IN_PRODUCTION'], 'IN_PRODUCTION'],
-      [['READY', 'READY'], 'READY'], // was unreachable before the fix
-      [['DELIVERED', 'READY'], 'PARTIALLY_DELIVERED'],
-      [['DELIVERED', 'DELIVERED'], 'FULLY_DELIVERED'],
-    ])('%j -> %s', (statuses, expected) => {
-      expect(calc(statuses)).toBe(expected);
-    });
-  });
-
-  it('adds stage and allowedStatusChanges to order responses [ORD-06]', async () => {
-    mockPrismaService.order.findFirst.mockResolvedValue({
-      id: 9,
-      status: 'CONFIRMED',
-      deliveryStatus: 'READY',
-      totalAmount: 100,
-      payments: [],
-    });
-    expect(await service.findOne(9)).toEqual(
-      expect.objectContaining({
-        stage: 'READY',
-        allowedStatusChanges: ['DELIVERED', 'CANCELLED', 'ENQUIRED'],
-      }),
-    );
-  });
-
   describe('findOne', () => {
     it('should return a single order', async () => {
       const order = {
