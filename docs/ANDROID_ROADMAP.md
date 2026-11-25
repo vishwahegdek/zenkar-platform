@@ -56,6 +56,7 @@ Add **Review #3: Orders UI/UX (2026-11-25)** plus an Audit log row with ORD-01â€
 ## Decisions
 - **CEO task manager is separate from Zenkar (MOB-09 resolved).** Move `mobile/src/ceo-tasks/` into its own Expo project (e.g. `ceo-tasks/` at the repo root, keeping its AsyncStorage keys so existing data survives) before restructuring `mobile/`. The Zenkar app ships without it.
 - **Users at launch: owner + family. No RBAC before launch.** But don't paint ourselves into a corner: keep the user identity/role in the JWT payload and the `/users` model, route all API calls through the single API client, and avoid "owner-only" assumptions in screens. RBAC (Admin / Workshop / Sales / Accounts, as listed in `TODO_roadmap.md`) comes later as a gate in navigation and on backend guards.
+- **Contacts are written on the phone, not synced by the server (2026-11-25).** When a customer is created, the app saves them to the phone's Google-account contacts and Android syncs them (MOB-10). The server-side Google Contacts sync and the `GOOGLE_SYNC_REQUIRED` / `skipGoogleSync` logic get removed (BE-13), which belongs in Step 2.
 - **Package id: new `in.zenkar.app`** (recommended). Zenkar is a different app from the estimator; with only family users, a fresh install is painless, and it frees `in.zenkar.woodestimator` for the CEO-tasks/estimator split if wanted.
 
 ## Verification
