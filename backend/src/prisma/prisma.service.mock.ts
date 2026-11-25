@@ -53,6 +53,7 @@ export const mockPrismaService = {
   },
   orderItem: {
     createMany: jest.fn(),
+    updateMany: jest.fn(),
     deleteMany: jest.fn(),
     findMany: jest.fn(),
   },

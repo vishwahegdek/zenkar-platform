@@ -1,5 +1,9 @@
 import { Injectable, OnModuleInit, ForbiddenException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+
+/** A Prisma client or an interactive-transaction client. Pass `tx` to make ledger writes part of the caller's transaction. */
+export type LedgerDb = PrismaService | Prisma.TransactionClient;
 
 @Injectable()
 export class LedgerService implements OnModuleInit {
@@ -38,8 +42,8 @@ export class LedgerService implements OnModuleInit {
     }
   }
 
-  async getSystemAccount(subType: string) {
-    const account = await this.prisma.ledgerAccount.findFirst({
+  async getSystemAccount(subType: string, db: LedgerDb = this.prisma) {
+    const account = await db.ledgerAccount.findFirst({
       where: { subType },
     });
     if (!account) {
@@ -47,10 +51,8 @@ export class LedgerService implements OnModuleInit {
     }
     return account;
   }
-  async validateDateIsOpen(transactionDate: Date) {
-    const settings = await this.prisma.systemSettings.findUnique({
-      where: { id: 1 },
-    });
+  async validateDateIsOpen(transactionDate: Date, db: LedgerDb = this.prisma) {
+    const settings = await db.systemSettings.findUnique({ where: { id: 1 } });
     if (
       settings?.booksClosedDate &&
       transactionDate <= settings.booksClosedDate
@@ -66,6 +68,7 @@ export class LedgerService implements OnModuleInit {
     entityId: number,
     entityName: string,
     contactId?: number | null,
+    db: LedgerDb = this.prisma,
   ) {
     let whereClause: any = {};
     let createData: any = {
@@ -97,17 +100,17 @@ export class LedgerService implements OnModuleInit {
       createData.subType = 'GENERAL_EXPENSE';
     }
 
-    let account = await this.prisma.ledgerAccount.findFirst({
+    let account = await db.ledgerAccount.findFirst({
       where: whereClause,
     });
 
     if (!account) {
-      account = await this.prisma.ledgerAccount.create({
+      account = await db.ledgerAccount.create({
         data: createData,
       });
     } else if (account.name !== createData.name) {
       // Keep name in sync in case it changed
-      account = await this.prisma.ledgerAccount.update({
+      account = await db.ledgerAccount.update({
         where: { id: account.id },
         data: { name: createData.name },
       });
@@ -126,16 +129,19 @@ export class LedgerService implements OnModuleInit {
     });
   }
 
-  async recordDoubleEntry(params: {
-    transactionId: string;
-    sourceType: string;
-    sourceId: number | null;
-    date: Date | string;
-    debitAccountId: number;
-    creditAccountId: number;
-    amount: number;
-    note?: string;
-  }) {
+  async recordDoubleEntry(
+    params: {
+      transactionId: string;
+      sourceType: string;
+      sourceId: number | null;
+      date: Date | string;
+      debitAccountId: number;
+      creditAccountId: number;
+      amount: number;
+      note?: string;
+    },
+    db: LedgerDb = this.prisma,
+  ) {
     let amount = Number(params.amount);
     if (isNaN(amount) || amount === 0) return null;
 
@@ -149,10 +155,10 @@ export class LedgerService implements OnModuleInit {
     }
 
     const dateVal = new Date(params.date);
-    await this.validateDateIsOpen(dateVal);
+    await this.validateDateIsOpen(dateVal, db);
 
     // Create the Debit entry
-    const debitEntry = await this.prisma.ledgerEntry.create({
+    const debitEntry = await db.ledgerEntry.create({
       data: {
         transactionId: params.transactionId,
         accountId: debitAccountId,
@@ -166,7 +172,7 @@ export class LedgerService implements OnModuleInit {
     });
 
     // Create the Credit entry
-    const creditEntry = await this.prisma.ledgerEntry.create({
+    const creditEntry = await db.ledgerEntry.create({
       data: {
         transactionId: params.transactionId,
         accountId: creditAccountId,
@@ -231,17 +237,21 @@ export class LedgerService implements OnModuleInit {
     return { success: true, transactionId };
   }
 
-  async deleteEntriesForSource(sourceType: string, sourceId: number) {
-    const entries = await this.prisma.ledgerEntry.findMany({
+  async deleteEntriesForSource(
+    sourceType: string,
+    sourceId: number,
+    db: LedgerDb = this.prisma,
+  ) {
+    const entries = await db.ledgerEntry.findMany({
       where: { sourceType, sourceId },
       select: { date: true },
     });
 
     for (const entry of entries) {
-      await this.validateDateIsOpen(entry.date);
+      await this.validateDateIsOpen(entry.date, db);
     }
 
-    return this.prisma.ledgerEntry.deleteMany({
+    return db.ledgerEntry.deleteMany({
       where: {
         sourceType,
         sourceId,

@@ -19,6 +19,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-24 | Review #1: Whole codebase (backend + web) | Overall ~6/10. Items `BE-*`, `WEB-*`, `REPO-*` |
 | 2026-11-25 | Review #2: Android app (`mobile/`) | Items `MOB-*` |
 | 2026-11-25 | Review #3: Orders UI/UX (web) | Items `ORD-*`. Decision: Android-first; web in maintenance mode (see `docs/ANDROID_ROADMAP.md`) |
+| 2026-11-25 | Fixed BE-01, BE-02, BE-03, ORD-15 · found BE-11, BE-12 | Step 2 (backend readiness) of `docs/ANDROID_ROADMAP.md` |
 
 ---
 
@@ -29,24 +30,38 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 ### P1: Data integrity
 
 #### BE-01 · Ledger writes can silently fail
-- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=BE-01`). `LedgerService` methods take an optional `tx`; all order/payment ledger writes (create, update, addPayment, syncPayments, remove, attachItemEstimate) now run inside the same transaction via `syncOrderLedger` / `recordPaymentLedger`. Ledger failures now roll back the change and return an error. **Behaviour change:** editing an order or payment dated inside a closed books period (`booksClosedDate`) is now rejected instead of silently skipping the ledger. · **Found:** 2026-11-24
+- **Still open (same pattern, other modules):** expenses, labour and purchases still write ledger entries outside their transactions → tracked as BE-12.
 - **Where:** `backend/src/orders/orders.service.ts` (~L758–829, `recordDoubleEntry` calls)
 - **Problem:** Ledger entries for orders/payments are written outside the order's `$transaction`; errors are caught and only logged. An order/payment can save while its ledger entry doesn't, so the books drift silently.
 - **Fix:** Pass `tx` into `LedgerService` methods and write inside the same transaction; let failures roll back.
 - **Check:** `grep -n "Failed to record payment ledger\|Failed to update ledger" backend/src/orders/orders.service.ts` → should return nothing (or the catch should rethrow).
 
 #### BE-02 · Order unit-test mocks out of date for LedgerService
-- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=BE-02`). Real ledger mock + tests asserting entries are written with the transaction client, rollback on ledger failure, and no revenue for ENQUIRED orders. · **Found:** 2026-11-24
 - **Where:** `backend/src/orders/orders.service.spec.ts`
 - **Problem:** Tests pass while logging `ledgerService.deleteEntriesForSource is not a function`. The ledger path is untested and the swallowed errors (BE-01) hide it.
 - **Check:** `cd backend && npx jest src/orders 2>&1 | grep "is not a function"` → should return nothing.
 
 #### BE-03 · Quick-sale customer creation runs outside the order transaction
-- **Status:** 🔴 Open · **Found:** 2026-11-24
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=BE-03`). Resolved differently from the suggested fix: `customersService.create` can call the Google Contacts API, which must not run inside a DB transaction (it was being called *inside* the transaction callback, risking Prisma's 5s interactive-transaction timeout). It now runs explicitly **before** the order transaction; if the order fails, the customer remains as a normal record (no orphaned ledger/order data). · **Found:** 2026-11-24
 - **Where:** `orders.service.ts` `create()`, call to `customersService.create(...)`
 - **Problem:** If the order fails afterwards, orphan customers/contacts remain.
 - **Fix:** Let `CustomersService.create` accept a `tx` client.
 - **Check:** The comment "runs outside the current transaction" is gone, and `customersService.create` receives `tx`.
+
+#### BE-11 · Creating an order item with an unlisted product (`productId: 0`) crashes; 14 e2e tests fail
+- **Status:** 🔴 Open · **Found:** 2026-11-25
+- **Where:** `backend/src/orders/orders.service.ts` `processItems` → `tx.product.create(...)` without `category`
+- **Problem:** `Product.category` is now required, but the on-the-fly product creation path doesn't set one → `PrismaClientValidationError: Argument category is missing` (500). The web form blocks unlisted products, so users likely don't hit it, but `test/orders.e2e-spec.ts` and `test/strict_orders.e2e-spec.ts` fail 14/31 tests because of it (identical before and after the BE-01 change).
+- **Fix:** Either assign a default "Uncategorised" category or reject unlisted products with a 400; update the e2e tests accordingly.
+- **Check:** `cd backend && npx jest --config ./test/jest-e2e.json --runInBand test/orders.e2e-spec.ts test/strict_orders.e2e-spec.ts` → all pass.
+
+#### BE-12 · Expenses, labour and purchases write ledger entries outside their transactions
+- **Status:** 🔴 Open · **Found:** 2026-11-25 · *(launch blocker for the Expenses and Labour modules)*
+- **Where:** `backend/src/expenses/expenses.service.ts`, `backend/src/labour/labour.service.ts`, `backend/src/purchases/purchases.service.ts`
+- **Fix:** Same pattern as BE-01: pass `tx` into `LedgerService` methods (already supported).
+- **Check:** every `ledgerService.recordDoubleEntry(` / `deleteEntriesForSource(` call in those files passes a `tx` argument.
 
 ### P2: Security
 
@@ -191,4 +206,5 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 | ORD-11 | [App brief] | Mixed feedback: `alert()` for missing phone in WhatsApp share, `window.confirm`, toasts | `OrderDetails.jsx` `handleWhatsAppShare` | 🔴 Open | App uses toasts + confirm sheets only |
 | ORD-12 | [Web-maint] | Duplicate `formatEstimateBadge` (L~100) and string-matching `isEligibleForEstimate` (`includes('door')`) vs `utils/productEstimateHelpers.js` | `OrderDetails.jsx` | 🔴 Open | `grep -n "const formatEstimateBadge" frontend/src/pages/OrderDetails.jsx` → nothing |
 | ORD-13 | [Web-maint] | Leftover dev chatter comments ("The tool call before this one SUCCEEDED…") and `console.log("Printing...")` | `OrderDetails.jsx` ~L25–29, ~L143 | 🔴 Open | `grep -n "tool call\|Printing\.\.\." frontend/src/pages/OrderDetails.jsx` → nothing |
+| ORD-15 | [API] | Closing an order from the list never wrote off the balance: `update()` compared `status === 'closed'` but the list sends `'CLOSED'`, although the confirm dialog promises the write-off | `backend/src/orders/orders.service.ts` `update()` | ✅ Fixed 2026-11-25 (`git log --grep=ORD-15`). Case-insensitive check | unit test `writes off the remaining balance as discount when status is CLOSED` |
 | ORD-14 | [App brief] | Mobile list cards are clickable `<div>`s (not keyboard accessible, no focus state) | `OrdersList.jsx` mobile view | 🔴 Open | App rows are proper pressables with accessibility labels |

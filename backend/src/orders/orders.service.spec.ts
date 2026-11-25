@@ -8,6 +8,9 @@ import { AuditService } from '../audit/audit.service';
 import { InventoryService } from '../inventory/inventory.service';
 import { LedgerService } from '../ledger/ledger.service';
 
+// The mock prisma client doubles as the transaction client: `$transaction(cb)` calls `cb(mockPrismaService)`.
+const tx = mockPrismaService;
+
 describe('OrdersService', () => {
   let service: OrdersService;
 
@@ -24,8 +27,28 @@ describe('OrdersService', () => {
   const mockInventoryService = {
     adjustStock: jest.fn(),
   };
+  const mockLedgerService = {
+    getOrCreateAccountForEntity: jest.fn(),
+    getSystemAccount: jest.fn(),
+    recordDoubleEntry: jest.fn(),
+    deleteEntriesForSource: jest.fn(),
+  };
 
   beforeEach(async () => {
+    jest.clearAllMocks();
+    // Supports both the interactive form ($transaction(cb)) and the array form ($transaction([...])).
+    mockPrismaService.$transaction.mockImplementation(async (arg) =>
+      typeof arg === 'function' ? arg(mockPrismaService) : Promise.all(arg),
+    );
+    mockLedgerService.getOrCreateAccountForEntity.mockResolvedValue({
+      id: 500,
+    });
+    mockLedgerService.getSystemAccount.mockImplementation(async (subType) => ({
+      id: subType === 'CASH' ? 1 : 2,
+    }));
+    mockLedgerService.recordDoubleEntry.mockResolvedValue(null);
+    mockLedgerService.deleteEntriesForSource.mockResolvedValue({ count: 0 });
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         OrdersService,
@@ -34,7 +57,7 @@ describe('OrdersService', () => {
         { provide: CustomersService, useValue: mockCustomersService },
         { provide: AuditService, useValue: mockAuditService },
         { provide: InventoryService, useValue: mockInventoryService },
-        { provide: LedgerService, useValue: {} },
+        { provide: LedgerService, useValue: mockLedgerService },
       ],
     }).compile();
 
@@ -54,58 +77,54 @@ describe('OrdersService', () => {
         },
       ];
       mockPrismaService.order.findMany.mockResolvedValue(result);
-      mockPrismaService.order.count.mockResolvedValue(1); // Fix count
+      mockPrismaService.order.count.mockResolvedValue(1);
 
-      const expected = result.map((o) => ({ ...o, remainingBalance: 100, paidAmount: 0, advanceAmount: 0 }));
-      expect(await service.findAll('')).toEqual(expect.objectContaining({ data: expected }));
+      const expected = result.map((o) => ({
+        ...o,
+        remainingBalance: 100,
+        paidAmount: 0,
+        advanceAmount: 0,
+      }));
+      expect(await service.findAll('')).toEqual(
+        expect.objectContaining({ data: expected }),
+      );
       expect(mockPrismaService.order.findMany).toHaveBeenCalled();
     });
   });
 
   describe('create', () => {
     it('should create an order successfully', async () => {
-      const dto = {
-        customerId: 1,
-        items: [],
-        totalAmount: 100,
-      };
-      const createdOrder = { id: 1, ...dto };
+      const dto = { customerId: 1, items: [], totalAmount: 100 };
+      const createdOrder = { id: 1, ...dto, payments: [] };
 
-      mockPrismaService.$transaction.mockImplementation(async (cb) =>
-        cb(mockPrismaService),
-      );
       mockPrismaService.order.create.mockResolvedValue(createdOrder);
-      // Fix: Mock findUnique for the re-fetch at end of create
       mockPrismaService.order.findUnique.mockResolvedValue(createdOrder);
 
       expect(await service.create(dto as any)).toEqual(createdOrder);
     });
 
     it('should create a new customer if customerId is 0', async () => {
-      const dto = {
-        customerId: 0,
-        contactId: 101, // Fix: Provide contactId to pass validation
-        items: [],
-      };
+      const dto = { customerId: 0, contactId: 101, items: [] };
       const newCustomer = { id: 99, name: 'New User' };
-      const createdOrder = { id: 2, customerId: 99 };
+      const createdOrder = { id: 2, customerId: 99, payments: [] };
 
-      mockPrismaService.$transaction.mockImplementation(async (cb) =>
-        cb(mockPrismaService),
-      );
-      mockPrismaService.$transaction.mockImplementation(async (cb) =>
-        cb(mockPrismaService),
-      );
-      // Fix: Mock contact return value (do not overwrite object)
-      mockPrismaService.contact.findUnique.mockResolvedValue({ id: 101, name: 'Contact Name', phone: '1234567890' });
-
+      mockPrismaService.contact.findUnique.mockResolvedValue({
+        id: 101,
+        name: 'Contact Name',
+        phone: '1234567890',
+      });
       mockPrismaService.customer.create.mockResolvedValue(newCustomer);
       mockPrismaService.order.create.mockResolvedValue(createdOrder);
-      mockPrismaService.order.findUnique.mockResolvedValue(createdOrder); // Fix: Mock findUnique to return this test's order
+      mockPrismaService.order.findUnique.mockResolvedValue(createdOrder);
 
       expect(await service.create(dto as any)).toEqual(createdOrder);
       expect(mockPrismaService.customer.create).toHaveBeenCalledWith({
-        data: { name: 'Contact Name', phone: '1234567890', contactId: 101, userId: undefined },
+        data: {
+          name: 'Contact Name',
+          phone: '1234567890',
+          contactId: 101,
+          userId: undefined,
+        },
       });
     });
 
@@ -121,20 +140,15 @@ describe('OrdersService', () => {
           },
         ],
       };
-      const newProduct = { id: 88, name: 'New Prod' };
-      const createdOrder = { id: 3 };
+      const createdOrder = { id: 3, payments: [] };
 
-      mockPrismaService.$transaction.mockImplementation(async (cb) =>
-        cb(mockPrismaService),
-      );
-      mockPrismaService.$transaction.mockImplementation(async (cb) =>
-        cb(mockPrismaService),
-      );
-      // Ensure product mock exists
-      mockPrismaService.product.findFirst.mockResolvedValue(null); // Not found
-      mockPrismaService.product.create.mockResolvedValue(newProduct);
+      mockPrismaService.product.findFirst.mockResolvedValue(null);
+      mockPrismaService.product.create.mockResolvedValue({
+        id: 88,
+        name: 'New Prod',
+      });
       mockPrismaService.order.create.mockResolvedValue(createdOrder);
-      mockPrismaService.order.findUnique.mockResolvedValue(createdOrder); // For re-fetch
+      mockPrismaService.order.findUnique.mockResolvedValue(createdOrder);
 
       await service.create(dto as any);
 
@@ -145,6 +159,134 @@ describe('OrdersService', () => {
           notes: 'Note mapped from desc',
         },
       });
+    });
+
+    it('records revenue and advance payment ledger entries inside the order transaction [BE-01]', async () => {
+      const payment = {
+        id: 77,
+        date: new Date('2026-11-25'),
+        amount: 300,
+        accountId: null,
+        note: null,
+      };
+      const createdOrder = {
+        id: 4,
+        customerId: 1,
+        customer: { name: 'Ravi', contactId: null },
+        status: 'CONFIRMED',
+        orderDate: new Date('2026-11-25'),
+        totalAmount: 1000,
+        discount: 100,
+        payments: [payment],
+      };
+      mockPrismaService.order.create.mockResolvedValue(createdOrder);
+      mockPrismaService.order.findUnique.mockResolvedValue(createdOrder);
+
+      await service.create({ customerId: 1, items: [] } as any);
+
+      expect(mockLedgerService.deleteEntriesForSource).toHaveBeenCalledWith(
+        'ORDER',
+        4,
+        tx,
+      );
+      expect(mockLedgerService.recordDoubleEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceType: 'ORDER',
+          sourceId: 4,
+          debitAccountId: 500, // customer
+          creditAccountId: 2, // sales revenue
+          amount: 900, // total - discount
+        }),
+        tx,
+      );
+      expect(mockLedgerService.recordDoubleEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceType: 'PAYMENT',
+          sourceId: 77,
+          debitAccountId: 1, // cash (no account chosen)
+          creditAccountId: 500, // customer
+          amount: 300,
+        }),
+        tx,
+      );
+    });
+
+    it('does not record revenue for an ENQUIRED order', async () => {
+      const createdOrder = {
+        id: 5,
+        customerId: 1,
+        customer: { name: 'Ravi', contactId: null },
+        status: 'ENQUIRED',
+        orderDate: new Date(),
+        totalAmount: 1000,
+        discount: 0,
+        payments: [],
+      };
+      mockPrismaService.order.create.mockResolvedValue(createdOrder);
+      mockPrismaService.order.findUnique.mockResolvedValue(createdOrder);
+
+      await service.create({
+        customerId: 1,
+        items: [],
+        status: 'enquired',
+      } as any);
+
+      expect(mockLedgerService.recordDoubleEntry).not.toHaveBeenCalled();
+    });
+
+    it('fails the whole create when the ledger write fails, instead of silently drifting [BE-01]', async () => {
+      const createdOrder = {
+        id: 6,
+        customerId: 1,
+        customer: { name: 'Ravi', contactId: null },
+        status: 'CONFIRMED',
+        orderDate: new Date(),
+        totalAmount: 1000,
+        discount: 0,
+        payments: [],
+      };
+      mockPrismaService.order.create.mockResolvedValue(createdOrder);
+      mockPrismaService.order.findUnique.mockResolvedValue(createdOrder);
+      mockLedgerService.recordDoubleEntry.mockRejectedValue(
+        new Error('ledger down'),
+      );
+
+      await expect(
+        service.create({ customerId: 1, items: [] } as any),
+      ).rejects.toThrow('ledger down');
+      expect(mockAuditService.log).not.toHaveBeenCalled();
+    });
+
+    it('creates a new quick-sale customer before (outside) the order transaction [BE-03]', async () => {
+      const callOrder: string[] = [];
+      mockCustomersService.create.mockImplementation(async () => {
+        callOrder.push('customer');
+        return { id: 42 };
+      });
+      mockPrismaService.$transaction.mockImplementation(async (cb) => {
+        callOrder.push('transaction');
+        return cb(mockPrismaService);
+      });
+      const createdOrder = { id: 7, customerId: 42, payments: [] };
+      mockPrismaService.order.create.mockResolvedValue(createdOrder);
+      mockPrismaService.order.findUnique.mockResolvedValue(createdOrder);
+
+      await service.create(
+        {
+          isQuickSale: true,
+          customerName: 'Suresh',
+          customerPhone: '9876543210',
+          items: [],
+        } as any,
+        1,
+      );
+
+      expect(callOrder).toEqual(['customer', 'transaction']);
+      expect(mockPrismaService.order.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ customer: { connect: { id: 42 } } }),
+        }),
+      );
     });
   });
 
@@ -158,7 +300,12 @@ describe('OrdersService', () => {
       };
       mockPrismaService.order.findFirst.mockResolvedValue(order);
 
-      const expected = { ...order, remainingBalance: 100, paidAmount: 0, advanceAmount: 0 };
+      const expected = {
+        ...order,
+        remainingBalance: 100,
+        paidAmount: 0,
+        advanceAmount: 0,
+      };
       expect(await service.findOne(1)).toEqual(expected);
     });
 
@@ -169,41 +316,78 @@ describe('OrdersService', () => {
   });
 
   describe('update', () => {
-    it('should update order status', async () => {
+    it('should update order status and rewrite the ledger in the same transaction', async () => {
       const id = 1;
-      const dto = { status: 'confirmed' };
       const updatedOrder = { id, status: 'CONFIRMED' };
 
-      mockPrismaService.$transaction.mockImplementation(async (cb) =>
-        cb(mockPrismaService),
-      );
       mockPrismaService.order.update.mockResolvedValue(updatedOrder);
-      // Re-fetch logic in update
       mockPrismaService.order.findUnique.mockResolvedValue(updatedOrder);
 
-      expect(await service.update(id, dto as any)).toEqual(expect.objectContaining({ status: 'CONFIRMED' }));
-      expect(mockPrismaService.order.update).toHaveBeenCalledWith(expect.objectContaining({
-        where: { id },
-        data: expect.objectContaining({ status: 'CONFIRMED' }),
-      }));
+      expect(await service.update(id, { status: 'confirmed' } as any)).toEqual(
+        expect.objectContaining({ status: 'CONFIRMED' }),
+      );
+      expect(mockPrismaService.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id },
+          data: expect.objectContaining({ status: 'CONFIRMED' }),
+        }),
+      );
+      expect(mockLedgerService.deleteEntriesForSource).toHaveBeenCalledWith(
+        'ORDER',
+        id,
+        tx,
+      );
     });
+
+    it.each(['CLOSED', 'closed'])(
+      'writes off the remaining balance as discount when status is %s [ORD-15]',
+      async (status) => {
+        const id = 1;
+        mockPrismaService.order.findUnique.mockResolvedValue({
+          id,
+          status: 'CLOSED',
+          totalAmount: 1000,
+          payments: [{ amount: 600 }],
+        });
+        mockPrismaService.order.update.mockResolvedValue({});
+        mockPrismaService.orderItem.findMany.mockResolvedValue([]);
+
+        await service.update(id, { status } as any);
+
+        expect(mockPrismaService.order.update).toHaveBeenCalledWith(
+          expect.objectContaining({
+            data: expect.objectContaining({ status: 'CLOSED', discount: 400 }),
+          }),
+        );
+      },
+    );
   });
 
   describe('addPayment', () => {
-    it('should add a payment to an order', async () => {
-      const orderId = 1;
+    const order = {
+      id: 1,
+      customerId: 9,
+      customer: { name: 'Ravi', contactId: null },
+    };
+
+    it('should add a payment and its ledger entry in one transaction', async () => {
       const paymentData = {
         amount: 50,
         method: 'CASH',
         date: new Date(),
         note: 'Partial',
       };
-      const createdPayment = { id: 101, orderId, ...paymentData };
-
+      const createdPayment = {
+        id: 101,
+        orderId: 1,
+        accountId: null,
+        ...paymentData,
+      };
       mockPrismaService.payment.create.mockResolvedValue(createdPayment);
+      mockPrismaService.order.findUnique.mockResolvedValue(order);
 
       const result = await service.addPayment(
-        orderId,
+        1,
         paymentData.amount,
         paymentData.method,
         paymentData.date,
@@ -212,11 +396,25 @@ describe('OrdersService', () => {
 
       expect(result).toEqual(createdPayment);
       expect(mockPrismaService.payment.create).toHaveBeenCalledWith({
-        data: expect.objectContaining({
-          orderId,
+        data: expect.objectContaining({ orderId: 1, amount: 50 }),
+      });
+      expect(mockLedgerService.recordDoubleEntry).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceType: 'PAYMENT',
+          sourceId: 101,
           amount: 50,
         }),
-      });
+        tx,
+      );
+    });
+
+    it('rejects a payment for an order that does not exist', async () => {
+      mockPrismaService.payment.create.mockResolvedValue({ id: 102 });
+      mockPrismaService.order.findUnique.mockResolvedValue(null);
+
+      await expect(
+        service.addPayment(999, 50, 'CASH', new Date()),
+      ).rejects.toThrow('Order #999 not found');
     });
   });
 });

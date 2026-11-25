@@ -17,6 +17,7 @@ import {
   PaymentStatus,
   ItemStatus,
   InventoryTransactionType,
+  Prisma,
 } from '@prisma/client';
 import { InventoryService } from '../inventory/inventory.service';
 import { LedgerService } from '../ledger/ledger.service';
@@ -115,50 +116,49 @@ export class OrdersService implements OnModuleInit {
     delete orderData.skipGoogleSync;
     delete orderData.paymentAccountId;
 
-    const result = await this.prisma.$transaction(async (tx) => {
-      let finalCustomerId = createOrderDto.customerId;
+    // Quick sale with a new named customer: create the customer BEFORE the order transaction.
+    // CustomersService may call the Google Contacts API, and an external call must not run inside
+    // a DB transaction (it can exceed Prisma's interactive-transaction timeout). If the order then
+    // fails, the customer simply remains as a normal customer record. [BE-03]
+    let implicitCustomerId: number | undefined;
+    const isImplicitCustomerCreation =
+      isQuickSale &&
+      !customerId &&
+      !contactId &&
+      !!createOrderDto.customerName &&
+      createOrderDto.customerName !== 'Walk-In';
+    if (isImplicitCustomerCreation) {
+      if (!userId)
+        throw new BadRequestException(
+          'User ID required for new customer creation',
+        );
+      const newCustomer = await this.customersService.create(
+        {
+          name: createOrderDto.customerName!,
+          phone: createOrderDto.customerPhone,
+          skipGoogleSync: createOrderDto.skipGoogleSync,
+        },
+        userId,
+      );
+      implicitCustomerId = newCustomer.id;
+    }
 
-      // 1. Resolve Customer
+    const result = await this.prisma.$transaction(async (tx) => {
+      let finalCustomerId = createOrderDto.customerId || implicitCustomerId;
+
       // 1. Resolve Customer
       if (isQuickSale && !finalCustomerId && !contactId) {
-        // Check if implicit creation requested (Name + Phone provided, not "Walk-In")
-        // If customerName provided and isn't Walk-In, we create a new customer
-        const isExplicitWalkIn = createOrderDto.customerName === 'Walk-In';
-        const isImplicitCreation =
-          createOrderDto.customerName && !isExplicitWalkIn;
-
-        if (isImplicitCreation) {
-          // Implicit Creation via CustomersService (Handles Contact + Google Sync)
-          // Note: This runs outside the current transaction 'tx' because CustomersService uses its own prisma client.
-          // This is acceptable for now.
-          if (!userId)
-            throw new BadRequestException(
-              'User ID required for new customer creation',
-            );
-
-          const newCustomer = await this.customersService.create(
-            {
-              name: createOrderDto.customerName!, // Checked above
-              phone: createOrderDto.customerPhone,
-              skipGoogleSync: createOrderDto.skipGoogleSync,
-            },
-            userId,
-          );
-
-          finalCustomerId = newCustomer.id;
+        // Auto-assign "Walk-In" customer (Default)
+        const walkIn = await tx.customer.findFirst({
+          where: { name: 'Walk-In' },
+        });
+        if (walkIn) {
+          finalCustomerId = walkIn.id;
         } else {
-          // Auto-assign "Walk-In" customer (Default)
-          const walkIn = await tx.customer.findFirst({
-            where: { name: 'Walk-In' },
+          const newWalkIn = await tx.customer.create({
+            data: { name: 'Walk-In' },
           });
-          if (walkIn) {
-            finalCustomerId = walkIn.id;
-          } else {
-            const newWalkIn = await tx.customer.create({
-              data: { name: 'Walk-In' },
-            });
-            finalCustomerId = newWalkIn.id;
-          }
+          finalCustomerId = newWalkIn.id;
         }
       } else if (!finalCustomerId && contactId) {
         // Resolve from Contact (Global Lookup)
@@ -236,7 +236,6 @@ export class OrdersService implements OnModuleInit {
       });
 
       // 4. Handle Payments (Strict Payment Method usage)
-      // 4. Handle Payments (Strict Payment Method usage)
       if (payments && payments.length > 0) {
         for (const p of payments) {
           await tx.payment.create({
@@ -280,6 +279,12 @@ export class OrdersService implements OnModuleInit {
         throw new Error('Failed to retrieve created order');
       }
 
+      // 5. Ledger entries, in the same transaction so the books can't drift from the order [BE-01]
+      await this.syncOrderLedger(tx, fullOrder.id, 'created');
+      for (const p of fullOrder.payments) {
+        await this.recordPaymentLedger(tx, fullOrder, p);
+      }
+
       return fullOrder;
     });
 
@@ -289,59 +294,110 @@ export class OrdersService implements OnModuleInit {
       });
     }
 
-    // Ledger entries
-    try {
-      const customerAccount =
-        await this.ledgerService.getOrCreateAccountForEntity(
-          'CUSTOMER',
-          result.customerId!,
-          result.customer?.name || 'Walk-In',
-          result.customer?.contactId,
-        );
-      const salesRevenueAccount =
-        await this.ledgerService.getSystemAccount('SALES_REVENUE');
-      const isConfirmedOrHigher =
-        result.status === OrderStatus.CONFIRMED ||
-        result.status === OrderStatus.DELIVERED ||
-        result.status === OrderStatus.CLOSED;
-      if (isConfirmedOrHigher) {
-        await this.ledgerService.recordDoubleEntry({
-          transactionId: `ORDER-${result.id}`,
-          sourceType: 'ORDER',
-          sourceId: result.id,
-          date: result.orderDate,
-          debitAccountId: customerAccount.id,
-          creditAccountId: salesRevenueAccount.id,
-          amount: Number(result.totalAmount) - Number(result.discount || 0),
-          note: `Order #${result.id} created for customer ${result.customer?.name || 'Walk-In'}`,
-        });
-      }
-
-      // Record any payments created during order creation
-      if (result.payments && result.payments.length > 0) {
-        const cashAccount = await this.ledgerService.getSystemAccount('CASH');
-        for (const p of result.payments) {
-          await this.ledgerService.recordDoubleEntry({
-            transactionId: `PAYMENT-${p.id}`,
-            sourceType: 'PAYMENT',
-            sourceId: p.id,
-            date: p.date,
-            debitAccountId: p.accountId || cashAccount.id,
-            creditAccountId: customerAccount.id,
-            amount: Number(p.amount),
-            note:
-              p.note ||
-              `Payment of ${p.amount} received for Order #${result.id}`,
-          });
-        }
-      }
-    } catch (err) {
-      this.logger.error(
-        `Failed to record ledger entries for Order #${result.id}: ${err.message}`,
-      );
-    }
-
     return result;
+  }
+
+  /** Revenue is on the books once an order is confirmed (and stays there through delivery/closing). */
+  private isRevenueRecognised(status: OrderStatus) {
+    return (
+      status === OrderStatus.CONFIRMED ||
+      status === OrderStatus.DELIVERED ||
+      status === OrderStatus.CLOSED
+    );
+  }
+
+  private customerLedgerAccount(
+    tx: Prisma.TransactionClient,
+    order: {
+      customerId: number | null;
+      customer?: { name: string; contactId: number | null } | null;
+    },
+  ) {
+    return this.ledgerService.getOrCreateAccountForEntity(
+      'CUSTOMER',
+      order.customerId!,
+      order.customer?.name || 'Walk-In',
+      order.customer?.contactId,
+      tx,
+    );
+  }
+
+  /**
+   * Rewrites an order's revenue entry (debit customer / credit sales revenue).
+   * Always called with the transaction client of the write that changed the order, so the order
+   * and the books commit or roll back together. Errors propagate on purpose. [BE-01]
+   */
+  private async syncOrderLedger(
+    tx: Prisma.TransactionClient,
+    orderId: number,
+    action: string,
+  ) {
+    await this.ledgerService.deleteEntriesForSource('ORDER', orderId, tx);
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { customer: true },
+    });
+    if (
+      !order ||
+      !order.customerId ||
+      !this.isRevenueRecognised(order.status)
+    ) {
+      return;
+    }
+    const customerAccount = await this.customerLedgerAccount(tx, order);
+    const salesRevenueAccount = await this.ledgerService.getSystemAccount(
+      'SALES_REVENUE',
+      tx,
+    );
+    await this.ledgerService.recordDoubleEntry(
+      {
+        transactionId: `ORDER-${order.id}`,
+        sourceType: 'ORDER',
+        sourceId: order.id,
+        date: order.orderDate,
+        debitAccountId: customerAccount.id,
+        creditAccountId: salesRevenueAccount.id,
+        amount: Number(order.totalAmount) - Number(order.discount || 0),
+        note: `Order #${order.id} ${action} for customer ${order.customer?.name || 'Walk-In'}`,
+      },
+      tx,
+    );
+  }
+
+  /** Records one payment's entry (debit cash/bank account / credit customer) inside `tx`. [BE-01] */
+  private async recordPaymentLedger(
+    tx: Prisma.TransactionClient,
+    order: {
+      id: number;
+      customerId: number | null;
+      customer?: { name: string; contactId: number | null } | null;
+    },
+    payment: {
+      id: number;
+      date: Date;
+      amount: Prisma.Decimal | number;
+      accountId: number | null;
+      note: string | null;
+    },
+  ) {
+    if (!order.customerId) return;
+    const customerAccount = await this.customerLedgerAccount(tx, order);
+    const cashAccount = await this.ledgerService.getSystemAccount('CASH', tx);
+    await this.ledgerService.recordDoubleEntry(
+      {
+        transactionId: `PAYMENT-${payment.id}`,
+        sourceType: 'PAYMENT',
+        sourceId: payment.id,
+        date: payment.date,
+        debitAccountId: payment.accountId || cashAccount.id,
+        creditAccountId: customerAccount.id,
+        amount: Number(payment.amount),
+        note:
+          payment.note ||
+          `Payment of ${payment.amount} received for Order #${order.id}`,
+      },
+      tx,
+    );
   }
 
   // Helper handling new product creation
@@ -602,7 +658,8 @@ export class OrdersService implements OnModuleInit {
     const result = await this.prisma.$transaction(async (tx) => {
       // Logic: If status changing to 'closed', calculate balance and set discount
       let discountUpdate = {};
-      if (status === 'closed') {
+      // Case-insensitive: the web list sends 'CLOSED', the form sends lowercase. [ORD-15]
+      if (status?.toUpperCase() === OrderStatus.CLOSED) {
         // Need current totals to calculate remaining balance
         const currentOrder = await tx.order.findUnique({
           where: { id },
@@ -753,6 +810,10 @@ export class OrdersService implements OnModuleInit {
           payments: true,
         },
       });
+
+      // Ledger: rewrite the order's revenue entry inside this transaction [BE-01]
+      await this.syncOrderLedger(tx, id, 'updated');
+
       return this.calculateOrderTotals(updated);
     });
 
@@ -760,40 +821,6 @@ export class OrdersService implements OnModuleInit {
       await this.auditService.log(userId, 'UPDATE', 'Order', id, {
         status: dto.status,
       });
-    }
-
-    // Ledger update (Delete old and write new)
-    try {
-      await this.ledgerService.deleteEntriesForSource('ORDER', id);
-      const customerAccount =
-        await this.ledgerService.getOrCreateAccountForEntity(
-          'CUSTOMER',
-          result.customerId!,
-          result.customer?.name || 'Walk-In',
-          result.customer?.contactId,
-        );
-      const salesRevenueAccount =
-        await this.ledgerService.getSystemAccount('SALES_REVENUE');
-      const isConfirmedOrHigher =
-        result.status === OrderStatus.CONFIRMED ||
-        result.status === OrderStatus.DELIVERED ||
-        result.status === OrderStatus.CLOSED;
-      if (isConfirmedOrHigher) {
-        await this.ledgerService.recordDoubleEntry({
-          transactionId: `ORDER-${result.id}`,
-          sourceType: 'ORDER',
-          sourceId: result.id,
-          date: result.orderDate,
-          debitAccountId: customerAccount.id,
-          creditAccountId: salesRevenueAccount.id,
-          amount: Number(result.totalAmount) - Number(result.discount || 0),
-          note: `Order #${result.id} updated/confirmed for customer ${result.customer?.name || 'Walk-In'}`,
-        });
-      }
-    } catch (err) {
-      this.logger.error(
-        `Failed to update ledger entries for Order #${id}: ${err.message}`,
-      );
     }
 
     return result;
@@ -808,56 +835,32 @@ export class OrdersService implements OnModuleInit {
     accountId?: number,
     userId?: number,
   ) {
-    const payment = await this.prisma.payment.create({
-      data: {
-        orderId,
-        amount,
-        method,
-        date,
-        note,
-        accountId,
-        createdById: userId,
-      },
+    const payment = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.payment.create({
+        data: {
+          orderId,
+          amount,
+          method,
+          date,
+          note,
+          accountId,
+          createdById: userId,
+        },
+      });
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: { customer: true },
+      });
+      if (!order) throw new BadRequestException(`Order #${orderId} not found`);
+      // Ledger entry in the same transaction [BE-01]
+      await this.recordPaymentLedger(tx, order, created);
+      return created;
     });
     if (userId) {
       await this.auditService.log(userId, 'CREATE', 'Payment', payment.id, {
         orderId,
         amount,
       });
-    }
-
-    // Ledger payment entry
-    try {
-      const order = await this.prisma.order.findUnique({
-        where: { id: orderId },
-        include: { customer: true },
-      });
-      if (order) {
-        const customerAccount =
-          await this.ledgerService.getOrCreateAccountForEntity(
-            'CUSTOMER',
-            order.customerId!,
-            order.customer?.name || 'Walk-In',
-            order.customer?.contactId,
-          );
-        const cashAccount = await this.ledgerService.getSystemAccount('CASH');
-        await this.ledgerService.recordDoubleEntry({
-          transactionId: `PAYMENT-${payment.id}`,
-          sourceType: 'PAYMENT',
-          sourceId: payment.id,
-          date: payment.date,
-          debitAccountId: payment.accountId || cashAccount.id,
-          creditAccountId: customerAccount.id,
-          amount: Number(payment.amount),
-          note:
-            payment.note ||
-            `Payment of ${payment.amount} received for Order #${orderId}`,
-        });
-      }
-    } catch (err) {
-      this.logger.error(
-        `Failed to record payment ledger entry for Payment #${payment.id}: ${err.message}`,
-      );
     }
 
     return payment;
@@ -875,13 +878,6 @@ export class OrdersService implements OnModuleInit {
     }[],
     userId?: number,
   ) {
-    // Get existing payments to delete their ledger entries later
-    const existingPayments = await this.prisma.payment.findMany({
-      where: { orderId },
-      select: { id: true },
-    });
-    const existingPaymentIds = existingPayments.map((p) => p.id);
-
     const result = await this.prisma.$transaction(async (tx) => {
       // 1. Get existing payment IDs
       const existing = await tx.payment.findMany({
@@ -926,6 +922,20 @@ export class OrdersService implements OnModuleInit {
         }
       }
 
+      // Ledger: rewrite payment entries inside this transaction [BE-01]
+      for (const pid of existingIds) {
+        await this.ledgerService.deleteEntriesForSource('PAYMENT', pid, tx);
+      }
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        include: { customer: true, payments: true },
+      });
+      if (order) {
+        for (const p of order.payments) {
+          await this.recordPaymentLedger(tx, order, p);
+        }
+      }
+
       return { success: true };
     });
     if (userId) {
@@ -934,79 +944,25 @@ export class OrdersService implements OnModuleInit {
       });
     }
 
-    // Ledger update for all synced payments
-    try {
-      // Clear old entries
-      for (const pid of existingPaymentIds) {
-        await this.ledgerService.deleteEntriesForSource('PAYMENT', pid);
-      }
-
-      // Re-record entries for current payments
-      const order = await this.prisma.order.findUnique({
-        where: { id: orderId },
-        include: { customer: true },
-      });
-      if (order) {
-        const customerAccount =
-          await this.ledgerService.getOrCreateAccountForEntity(
-            'CUSTOMER',
-            order.customerId!,
-            order.customer?.name || 'Walk-In',
-            order.customer?.contactId,
-          );
-        const cashAccount = await this.ledgerService.getSystemAccount('CASH');
-
-        const allPayments = await this.prisma.payment.findMany({
-          where: { orderId },
-        });
-
-        for (const p of allPayments) {
-          await this.ledgerService.recordDoubleEntry({
-            transactionId: `PAYMENT-${p.id}`,
-            sourceType: 'PAYMENT',
-            sourceId: p.id,
-            date: p.date,
-            debitAccountId: p.accountId || cashAccount.id,
-            creditAccountId: customerAccount.id,
-            amount: Number(p.amount),
-            note:
-              p.note || `Payment of ${p.amount} received for Order #${orderId}`,
-          });
-        }
-      }
-    } catch (err) {
-      this.ledgerService.deleteEntriesForSource('PAYMENT', 0).catch(() => {}); // Dummy to make catch safe
-      this.logger.error(
-        `Failed to sync payment ledger entries for Order #${orderId}: ${err.message}`,
-      );
-    }
-
     return result;
   }
 
   async remove(id: number, userId?: number) {
-    const result = await this.prisma.order.update({
-      where: { id },
-      data: { isDeleted: true, deletedAt: new Date() },
+    const result = await this.prisma.$transaction(async (tx) => {
+      const deleted = await tx.order.update({
+        where: { id },
+        data: { isDeleted: true, deletedAt: new Date() },
+      });
+      // Remove the order's ledger entries in the same transaction [BE-01]
+      await this.ledgerService.deleteEntriesForSource('ORDER', id, tx);
+      const payments = await tx.payment.findMany({ where: { orderId: id } });
+      for (const p of payments) {
+        await this.ledgerService.deleteEntriesForSource('PAYMENT', p.id, tx);
+      }
+      return deleted;
     });
     if (userId) {
       await this.auditService.log(userId, 'DELETE', 'Order', id);
-    }
-
-    // Ledger deletion
-    try {
-      await this.ledgerService.deleteEntriesForSource('ORDER', id);
-
-      const payments = await this.prisma.payment.findMany({
-        where: { orderId: id },
-      });
-      for (const p of payments) {
-        await this.ledgerService.deleteEntriesForSource('PAYMENT', p.id);
-      }
-    } catch (err) {
-      this.logger.error(
-        `Failed to remove ledger entries for Order #${id}: ${err.message}`,
-      );
     }
 
     return result;
@@ -1274,75 +1230,41 @@ export class OrdersService implements OnModuleInit {
       }
     }
 
-    const updatedItem = await this.prisma.orderItem.update({
-      where: { id: itemId },
-      data: {
-        estimateData: estimateData ?? null,
-        savedEstimateId: savedEstimateId ?? null,
-        unitPrice,
-        lineTotal,
-      },
-      include: {
-        product: { include: { category: true } },
-        savedEstimate: true,
-      },
-    });
-
-    if (item.orderId) {
-      const allItems = await this.prisma.orderItem.findMany({
-        where: { orderId: item.orderId },
-      });
-      const newItemsTotal = allItems.reduce(
-        (sum, it) => sum + Number(it.lineTotal),
-        0,
-      );
-      await this.prisma.order.update({
-        where: { id: item.orderId },
+    const updatedItem = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.orderItem.update({
+        where: { id: itemId },
         data: {
-          totalAmount: Math.max(0, newItemsTotal),
+          estimateData: estimateData ?? null,
+          savedEstimateId: savedEstimateId ?? null,
+          unitPrice,
+          lineTotal,
+        },
+        include: {
+          product: { include: { category: true } },
+          savedEstimate: true,
         },
       });
 
-      try {
-        await this.ledgerService.deleteEntriesForSource('ORDER', item.orderId);
-        const order = await this.prisma.order.findUnique({
-          where: { id: item.orderId },
-          include: { customer: true },
+      if (item.orderId) {
+        const allItems = await tx.orderItem.findMany({
+          where: { orderId: item.orderId },
         });
-        if (order && order.customerId) {
-          const customerAccount =
-            await this.ledgerService.getOrCreateAccountForEntity(
-              'CUSTOMER',
-              order.customerId,
-              order.customer?.name || 'Walk-In',
-              order.customer?.contactId,
-            );
-          const salesRevenueAccount =
-            await this.ledgerService.getSystemAccount('SALES_REVENUE');
-          const isConfirmedOrHigher =
-            order.status === OrderStatus.CONFIRMED ||
-            order.status === OrderStatus.DELIVERED ||
-            order.status === OrderStatus.CLOSED;
-          if (isConfirmedOrHigher) {
-            await this.ledgerService.recordDoubleEntry({
-              transactionId: `ORDER-${order.id}`,
-              sourceType: 'ORDER',
-              sourceId: order.id,
-              date: order.orderDate,
-              debitAccountId: customerAccount.id,
-              creditAccountId: salesRevenueAccount.id,
-              amount: Number(order.totalAmount) - Number(order.discount || 0),
-              note: `Order #${order.id} estimate updated for customer ${order.customer?.name || 'Walk-In'}`,
-            });
-          }
-        }
-      } catch (err) {
-        this.logger.error(
-          'Failed to sync ledger on estimate price update',
-          err,
+        const newItemsTotal = allItems.reduce(
+          (sum, it) => sum + Number(it.lineTotal),
+          0,
         );
+        await tx.order.update({
+          where: { id: item.orderId },
+          data: {
+            totalAmount: Math.max(0, newItemsTotal),
+          },
+        });
+        // Ledger: new total must hit the books in the same transaction [BE-01]
+        await this.syncOrderLedger(tx, item.orderId, 'estimate updated');
       }
-    }
+
+      return updated;
+    });
 
     if (userId) {
       await this.auditService.log(userId, 'UPDATE', 'OrderItem', itemId, {
