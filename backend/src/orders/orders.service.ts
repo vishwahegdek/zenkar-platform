@@ -718,11 +718,22 @@ export class OrdersService implements OnModuleInit {
     // Determine advanceAmount from payments logic for backward compat in UI response
     // Or just return totalPayments as "paidAmount"
 
+    const remainingBalance = totalAmount - totalPayments - discount;
+
     return {
       ...order,
       paidAmount: totalPayments,
       advanceAmount: totalPayments, // Backward compatibility for Frontend
-      remainingBalance: totalAmount - totalPayments - discount,
+      remainingBalance,
+      // The stored payment_status was never recalculated (every order read UNPAID), and
+      // nothing else reads it, so derive it from the amounts each time an order is served.
+      // Balance-based, so a Closed order whose balance was written off reads Paid. [ORD-18]
+      paymentStatus:
+        totalAmount > 0 && remainingBalance <= 0
+          ? PaymentStatus.FULLY_PAID
+          : totalPayments > 0
+            ? PaymentStatus.PARTIALLY_PAID
+            : PaymentStatus.UNPAID,
     };
   }
 

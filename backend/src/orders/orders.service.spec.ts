@@ -88,6 +88,7 @@ describe('OrdersService', () => {
         remainingBalance: 100,
         paidAmount: 0,
         advanceAmount: 0,
+        paymentStatus: 'UNPAID',
       }));
       expect(await service.findAll('')).toEqual(
         expect.objectContaining({ data: expected }),
@@ -138,6 +139,41 @@ describe('OrdersService', () => {
           },
         }),
       );
+    });
+  });
+
+  describe('payment status derived from the amounts [ORD-18]', () => {
+    it.each([
+      [{ totalAmount: 1000, discount: 0, payments: [] }, 'UNPAID'],
+      [
+        { totalAmount: 1000, discount: 0, payments: [{ amount: 300 }] },
+        'PARTIALLY_PAID',
+      ],
+      [
+        {
+          totalAmount: 1000,
+          discount: 0,
+          payments: [{ amount: 600 }, { amount: 400 }],
+        },
+        'FULLY_PAID',
+      ],
+      [
+        { totalAmount: 1000, discount: 700, payments: [{ amount: 300 }] },
+        'FULLY_PAID',
+      ], // closed with write-off
+      [
+        { totalAmount: 1000, discount: 0, payments: [{ amount: 1200 }] },
+        'FULLY_PAID',
+      ], // overpaid
+      [{ totalAmount: 0, discount: 0, payments: [] }, 'UNPAID'],
+    ])('%j -> %s', async (order, expected) => {
+      // stored value is always UNPAID on real data; it must be ignored
+      mockPrismaService.order.findFirst.mockResolvedValue({
+        id: 1,
+        paymentStatus: 'UNPAID',
+        ...order,
+      });
+      expect((await service.findOne(1))?.paymentStatus).toBe(expected);
     });
   });
 
@@ -476,6 +512,7 @@ describe('OrdersService', () => {
         remainingBalance: 100,
         paidAmount: 0,
         advanceAmount: 0,
+        paymentStatus: 'UNPAID',
       };
       expect(await service.findOne(1)).toEqual(expected);
     });
