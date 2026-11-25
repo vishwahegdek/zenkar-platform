@@ -88,7 +88,9 @@ export class ExpensesService {
 
     // Ledger Entry for Expense
     try {
-      const creditAccountId = data.paymentAccountId || (await this.ledgerService.getSystemAccount('CASH')).id;
+      const creditAccountId =
+        data.paymentAccountId ||
+        (await this.ledgerService.getSystemAccount('CASH')).id;
       let debitAccountId: number | null = null;
 
       // General category expense account
@@ -114,10 +116,14 @@ export class ExpensesService {
         debitAccountId,
         creditAccountId: creditAccountId,
         amount: Number(expense.amount),
-        note: expense.description || `Expense of ${expense.amount} under ${expense.category.name}`,
+        note:
+          expense.description ||
+          `Expense of ${expense.amount} under ${expense.category.name}`,
       });
     } catch (err) {
-      console.error(`Failed to record ledger entries for Expense #${expense.id}: ${err.message}`);
+      console.error(
+        `Failed to record ledger entries for Expense #${expense.id}: ${err.message}`,
+      );
     }
 
     return expense;
@@ -207,7 +213,9 @@ export class ExpensesService {
     // Ledger update (Delete old and write new)
     try {
       await this.ledgerService.deleteEntriesForSource('EXPENSE', id);
-      const creditAccountId = data.paymentAccountId || (await this.ledgerService.getSystemAccount('CASH')).id;
+      const creditAccountId =
+        data.paymentAccountId ||
+        (await this.ledgerService.getSystemAccount('CASH')).id;
       let debitAccountId: number | null = null;
 
       let expenseAccount = await this.prisma.ledgerAccount.findFirst({
@@ -232,10 +240,14 @@ export class ExpensesService {
         debitAccountId,
         creditAccountId: creditAccountId,
         amount: Number(updated.amount),
-        note: updated.description || `Expense of ${updated.amount} under ${updated.category.name}`,
+        note:
+          updated.description ||
+          `Expense of ${updated.amount} under ${updated.category.name}`,
       });
     } catch (err) {
-      console.error(`Failed to update ledger entries for Expense #${id}: ${err.message}`);
+      console.error(
+        `Failed to update ledger entries for Expense #${id}: ${err.message}`,
+      );
     }
 
     return updated;
@@ -259,7 +271,9 @@ export class ExpensesService {
     try {
       await this.ledgerService.deleteEntriesForSource('EXPENSE', id);
     } catch (err) {
-      console.error(`Failed to delete ledger entries for Expense #${id}: ${err.message}`);
+      console.error(
+        `Failed to delete ledger entries for Expense #${id}: ${err.message}`,
+      );
     }
 
     return deleted;
@@ -296,7 +310,9 @@ export class ExpensesService {
     const prevWhere: Prisma.ExpenseWhereInput = {
       date: { gte: prevFrom, lte: prevTo },
       ...(params.categoryId ? { categoryId: params.categoryId } : {}),
-      ...(params.paymentMethod && params.paymentMethod !== 'All' ? { method: params.paymentMethod } : {}),
+      ...(params.paymentMethod && params.paymentMethod !== 'All'
+        ? { method: params.paymentMethod }
+        : {}),
     };
 
     // Parallel fetch: current expenses & previous period sum
@@ -315,13 +331,34 @@ export class ExpensesService {
       }),
     ]);
 
-    const prevPeriodTotal = prevExpenses.reduce((sum, e) => sum + Number(e.amount), 0);
+    const prevPeriodTotal = prevExpenses.reduce(
+      (sum, e) => sum + Number(e.amount),
+      0,
+    );
 
     let totalExpenses = 0;
-    const categoryMap = new Map<string, { id: number; name: string; amount: number; count: number }>();
-    const methodMap = new Map<string, { method: string; amount: number; count: number }>();
-    const recipientMap = new Map<string, { id?: number; name: string; amount: number; count: number; latestDate: string }>();
-    const trendMap = new Map<string, { total: number; count: number; categories: Record<string, number> }>();
+    const categoryMap = new Map<
+      string,
+      { id: number; name: string; amount: number; count: number }
+    >();
+    const methodMap = new Map<
+      string,
+      { method: string; amount: number; count: number }
+    >();
+    const recipientMap = new Map<
+      string,
+      {
+        id?: number;
+        name: string;
+        amount: number;
+        count: number;
+        latestDate: string;
+      }
+    >();
+    const trendMap = new Map<
+      string,
+      { total: number; count: number; categories: Record<string, number> }
+    >();
 
     const getBucketKey = (date: Date) => {
       const d = new Date(date);
@@ -354,7 +391,12 @@ export class ExpensesService {
       // Category breakdown
       const catId = expense.categoryId;
       if (!categoryMap.has(catName)) {
-        categoryMap.set(catName, { id: catId, name: catName, amount: 0, count: 0 });
+        categoryMap.set(catName, {
+          id: catId,
+          name: catName,
+          amount: 0,
+          count: 0,
+        });
       }
       const catData = categoryMap.get(catName)!;
       catData.amount += amount;
@@ -390,10 +432,15 @@ export class ExpensesService {
     });
 
     const totalTransactions = expenses.length;
-    const averageExpense = totalTransactions > 0 ? totalExpenses / totalTransactions : 0;
+    const averageExpense =
+      totalTransactions > 0 ? totalExpenses / totalTransactions : 0;
     const diff = totalExpenses - prevPeriodTotal;
-    const percentageChange = prevPeriodTotal > 0 ? (diff / prevPeriodTotal) * 100 : null;
-    const daysCount = Math.max(1, Math.round(durationMs / (1000 * 60 * 60 * 24)) + 1);
+    const percentageChange =
+      prevPeriodTotal > 0 ? (diff / prevPeriodTotal) * 100 : null;
+    const daysCount = Math.max(
+      1,
+      Math.round(durationMs / (1000 * 60 * 60 * 24)) + 1,
+    );
     const dailyAverage = totalExpenses / daysCount;
 
     // Sort categories
@@ -449,10 +496,18 @@ export class ExpensesService {
         dailyAverage,
         daysCount,
         topCategory: topCategory
-          ? { name: topCategory.name, amount: topCategory.amount, percentage: topCategory.percentage }
+          ? {
+              name: topCategory.name,
+              amount: topCategory.amount,
+              percentage: topCategory.percentage,
+            }
           : null,
         topRecipient: topRecipient
-          ? { name: topRecipient.name, amount: topRecipient.amount, percentage: topRecipient.percentage }
+          ? {
+              name: topRecipient.name,
+              amount: topRecipient.amount,
+              percentage: topRecipient.percentage,
+            }
           : null,
       },
       trend: Array.from(trendMap.entries())
@@ -470,4 +525,3 @@ export class ExpensesService {
     };
   }
 }
-

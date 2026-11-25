@@ -51,8 +51,13 @@ export class LabourService {
     // 5. Merge data
     return labourers.map((labourer) => {
       const att = attendances.find((a) => a.labourerId === labourer.id);
-      const labourerPayments = payments.filter((p) => p.labourerId === labourer.id);
-      const amount = labourerPayments.reduce((sum, p) => sum + Number(p.amount), 0);
+      const labourerPayments = payments.filter(
+        (p) => p.labourerId === labourer.id,
+      );
+      const amount = labourerPayments.reduce(
+        (sum, p) => sum + Number(p.amount),
+        0,
+      );
       const settlement = settlements.find((s) => s.labourerId === labourer.id);
 
       return {
@@ -125,20 +130,30 @@ export class LabourService {
       const cashAccount = await this.ledgerService.getSystemAccount('CASH');
       if (update.amount !== 0) {
         const existingPayments = await this.prisma.labourPayment.findMany({
-          where: { labourerId, date: { equals: date }, accountId: cashAccount.id },
+          where: {
+            labourerId,
+            date: { equals: date },
+            accountId: cashAccount.id,
+          },
         });
 
-        const currentTotal = existingPayments.reduce((sum, p) => sum + Number(p.amount), 0);
+        const currentTotal = existingPayments.reduce(
+          (sum, p) => sum + Number(p.amount),
+          0,
+        );
 
         if (currentTotal !== update.amount) {
           // Delete existing entries and their ledger records
           for (const ep of existingPayments) {
-            await this.ledgerService.deleteEntriesForSource('LABOUR_PAYMENT', ep.id);
+            await this.ledgerService.deleteEntriesForSource(
+              'LABOUR_PAYMENT',
+              ep.id,
+            );
           }
           await this.prisma.labourPayment.deleteMany({
             where: { labourerId, date: date, accountId: cashAccount.id },
           });
-          
+
           const p = await this.prisma.labourPayment.create({
             data: {
               labourerId,
@@ -151,8 +166,15 @@ export class LabourService {
           });
 
           // Ledger Entry
-          const labourerObj = await this.prisma.labourer.findUnique({ where: { id: labourerId } });
-          const labourerAcc = await this.ledgerService.getOrCreateAccountForEntity('LABOURER', labourerId, labourerObj?.name || 'Labourer');
+          const labourerObj = await this.prisma.labourer.findUnique({
+            where: { id: labourerId },
+          });
+          const labourerAcc =
+            await this.ledgerService.getOrCreateAccountForEntity(
+              'LABOURER',
+              labourerId,
+              labourerObj?.name || 'Labourer',
+            );
           await this.ledgerService.recordDoubleEntry({
             transactionId: `LABOUR-PAY-${p.id}`,
             sourceType: 'LABOUR_PAYMENT',
@@ -169,7 +191,10 @@ export class LabourService {
           where: { labourerId, date: date, accountId: cashAccount.id },
         });
         for (const ep of existingPayments) {
-           await this.ledgerService.deleteEntriesForSource('LABOUR_PAYMENT', ep.id);
+          await this.ledgerService.deleteEntriesForSource(
+            'LABOUR_PAYMENT',
+            ep.id,
+          );
         }
         await this.prisma.labourPayment.deleteMany({
           where: { labourerId, date: date, accountId: cashAccount.id },
@@ -186,66 +211,78 @@ export class LabourService {
 
     const whereClause: any = { date: { gte: from, lte: to } };
     if (labourerId) {
-       whereClause.labourerId = labourerId;
+      whereClause.labourerId = labourerId;
     }
 
     const paymentsWhereClause: any = { date: { gte: from, lte: to } };
     if (labourerId) {
-       paymentsWhereClause.labourerId = labourerId;
+      paymentsWhereClause.labourerId = labourerId;
     }
 
     const [attendances, payments] = await Promise.all([
       this.prisma.attendance.findMany({
         where: whereClause,
-        include: { labourer: true }
+        include: { labourer: true },
       }),
       this.prisma.labourPayment.aggregate({
         where: paymentsWhereClause,
-        _sum: { amount: true }
-      })
+        _sum: { amount: true },
+      }),
     ]);
 
     const trendMap = new Map<string, number>();
     for (let d = new Date(from); d <= to; d.setDate(d.getDate() + 1)) {
-        trendMap.set(d.toISOString().slice(0, 10), 0);
+      trendMap.set(d.toISOString().slice(0, 10), 0);
     }
 
-    const labourerMap = new Map<number, { id: number, name: string, totalDays: number }>();
-    
+    const labourerMap = new Map<
+      number,
+      { id: number; name: string; totalDays: number }
+    >();
+
     let totalAttendance = 0;
 
-    attendances.forEach(att => {
-        const val = Number(att.value);
-        totalAttendance += val;
-        
-        const dateKey = att.date.toISOString().slice(0, 10);
-        trendMap.set(dateKey, (trendMap.get(dateKey) || 0) + val);
+    attendances.forEach((att) => {
+      const val = Number(att.value);
+      totalAttendance += val;
 
-        if (!labourerMap.has(att.labourerId)) {
-            labourerMap.set(att.labourerId, { id: att.labourerId, name: att.labourer.name, totalDays: 0 });
-        }
-        labourerMap.get(att.labourerId)!.totalDays += val;
+      const dateKey = att.date.toISOString().slice(0, 10);
+      trendMap.set(dateKey, (trendMap.get(dateKey) || 0) + val);
+
+      if (!labourerMap.has(att.labourerId)) {
+        labourerMap.set(att.labourerId, {
+          id: att.labourerId,
+          name: att.labourer.name,
+          totalDays: 0,
+        });
+      }
+      labourerMap.get(att.labourerId)!.totalDays += val;
     });
 
-    const diffDays = Math.max(1, Math.ceil((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24)));
+    const diffDays = Math.max(
+      1,
+      Math.ceil((to.getTime() - from.getTime()) / (1000 * 60 * 60 * 24)),
+    );
     const averageDaily = totalAttendance / diffDays;
     const totalPossibleDays = diffDays * Math.max(1, labourerMap.size);
-    const attendancePercentage = totalPossibleDays > 0 ? (totalAttendance / totalPossibleDays) * 100 : 0;
+    const attendancePercentage =
+      totalPossibleDays > 0 ? (totalAttendance / totalPossibleDays) * 100 : 0;
 
     return {
-        summary: {
-            totalManDays: totalAttendance,
-            averageDailyAttendance: Number(averageDaily.toFixed(1)),
-            activeLabourers: labourerMap.size,
-            totalPossibleDays,
-            attendancePercentage: Number(attendancePercentage.toFixed(1)),
-            totalAmountPaid: Number(payments._sum.amount || 0)
-        },
-        trend: Array.from(trendMap.entries())
-            .map(([date, attendance]) => ({ date, attendance }))
-            .sort((a, b) => a.date.localeCompare(b.date)),
-        byLabourer: Array.from(labourerMap.values())
-            .sort((a, b) => b.totalDays - a.totalDays)
+      summary: {
+        totalManDays: totalAttendance,
+        averageDailyAttendance: Number(averageDaily.toFixed(1)),
+        activeLabourers: labourerMap.size,
+        totalPossibleDays,
+        attendancePercentage: Number(attendancePercentage.toFixed(1)),
+        totalAmountPaid: Number(payments._sum.amount || 0),
+      },
+      trend: Array.from(trendMap.entries())
+        .map(([date, attendance]) => ({ date, attendance }))
+        .sort((a, b) => a.date.localeCompare(b.date)),
+      byLabourer: Array.from(labourerMap.values()).sort(
+        (a, b) => b.totalDays - a.totalDays,
+      ),
     };
   }
 
@@ -393,7 +430,11 @@ export class LabourService {
           recordMap.set(d, { date: d, attendance: 0, payments: [] });
         const rec = recordMap.get(d);
         const accName = p.account ? p.account.name.split(':')[0] : 'Cash';
-        rec.payments.push({ amount: Number(p.amount), accountName: accName, note: p.note });
+        rec.payments.push({
+          amount: Number(p.amount),
+          accountName: accName,
+          note: p.note,
+        });
         totalPaid += Number(p.amount);
       });
 
@@ -457,7 +498,11 @@ export class LabourService {
     });
 
     // Keep Ledger Account name in sync
-    await this.ledgerService.getOrCreateAccountForEntity('LABOURER', id, data.name);
+    await this.ledgerService.getOrCreateAccountForEntity(
+      'LABOURER',
+      id,
+      data.name,
+    );
 
     return updatedLabourer;
   }
@@ -511,12 +556,14 @@ export class LabourService {
         where: { id: labourerId },
       });
       if (labourer) {
-        const labourerAccount = await this.ledgerService.getOrCreateAccountForEntity(
-          'LABOURER',
-          labourerId,
-          labourer.name,
-        );
-        const wageExpenseAccount = await this.ledgerService.getSystemAccount('WAGE_EXPENSE');
+        const labourerAccount =
+          await this.ledgerService.getOrCreateAccountForEntity(
+            'LABOURER',
+            labourerId,
+            labourer.name,
+          );
+        const wageExpenseAccount =
+          await this.ledgerService.getSystemAccount('WAGE_EXPENSE');
         const cashAccount = await this.ledgerService.getSystemAccount('CASH');
 
         const transactionId = `SETTLEMENT-${settlement.id}`;
@@ -539,24 +586,32 @@ export class LabourService {
         // Payments now hit the ledger directly when recorded, so we skip bulk recording here.
         // Step 3: Write off the difference if Settle Clear (!isCarryForward)
         if (!isCarryForward) {
-           const diff = Number(settlement.totalPayable) - Number(settlement.totalPaid);
-           if (Math.abs(diff) > 0.01) { // Tolerate small floating point issues
-              const isShortfall = diff > 0; // We owed them more than we paid
-              await this.ledgerService.recordDoubleEntry({
-                 transactionId: `${transactionId}-WRITEOFF`,
-                 sourceType: 'LABOUR_SETTLEMENT',
-                 sourceId: settlement.id,
-                 date: settlement.settlementDate,
-                 debitAccountId: isShortfall ? labourerAccount.id : wageExpenseAccount.id,
-                 creditAccountId: isShortfall ? wageExpenseAccount.id : labourerAccount.id,
-                 amount: Math.abs(diff),
-                 note: `Settle Clear write-off for mismatches up to ${settlement.settlementDate.toISOString().split('T')[0]}`,
-              });
-           }
+          const diff =
+            Number(settlement.totalPayable) - Number(settlement.totalPaid);
+          if (Math.abs(diff) > 0.01) {
+            // Tolerate small floating point issues
+            const isShortfall = diff > 0; // We owed them more than we paid
+            await this.ledgerService.recordDoubleEntry({
+              transactionId: `${transactionId}-WRITEOFF`,
+              sourceType: 'LABOUR_SETTLEMENT',
+              sourceId: settlement.id,
+              date: settlement.settlementDate,
+              debitAccountId: isShortfall
+                ? labourerAccount.id
+                : wageExpenseAccount.id,
+              creditAccountId: isShortfall
+                ? wageExpenseAccount.id
+                : labourerAccount.id,
+              amount: Math.abs(diff),
+              note: `Settle Clear write-off for mismatches up to ${settlement.settlementDate.toISOString().split('T')[0]}`,
+            });
+          }
         }
       }
     } catch (err) {
-      console.error(`Failed to record ledger entries for Labour Settlement #${settlement.id}: ${err.message}`);
+      console.error(
+        `Failed to record ledger entries for Labour Settlement #${settlement.id}: ${err.message}`,
+      );
     }
 
     return settlement;
@@ -577,9 +632,18 @@ export class LabourService {
     userId?: number,
     accountId?: number,
   ) {
-    const labourerObj = await this.prisma.labourer.findUnique({ where: { id: labourerId } });
-    const labourerAccount = await this.ledgerService.getOrCreateAccountForEntity('LABOURER', labourerId, labourerObj?.name || 'Labourer');
-    const paymentAccount = accountId ? await this.prisma.ledgerAccount.findUnique({ where: { id: accountId } }) : await this.ledgerService.getSystemAccount('CASH');
+    const labourerObj = await this.prisma.labourer.findUnique({
+      where: { id: labourerId },
+    });
+    const labourerAccount =
+      await this.ledgerService.getOrCreateAccountForEntity(
+        'LABOURER',
+        labourerId,
+        labourerObj?.name || 'Labourer',
+      );
+    const paymentAccount = accountId
+      ? await this.prisma.ledgerAccount.findUnique({ where: { id: accountId } })
+      : await this.ledgerService.getSystemAccount('CASH');
 
     const payment = await this.prisma.labourPayment.create({
       data: {

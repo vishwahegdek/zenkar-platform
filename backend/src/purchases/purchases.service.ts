@@ -17,10 +17,23 @@ export class PurchasesService {
   ) {}
 
   async create(dto: CreatePurchaseDto, userId: number) {
-    const { items, supplierId, purchaseDate, notes, status, discount, shippingCost, payments } = dto;
+    const {
+      items,
+      supplierId,
+      purchaseDate,
+      notes,
+      status,
+      discount,
+      shippingCost,
+      payments,
+    } = dto;
 
-    const itemsTotal = items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0);
-    const totalAmount = itemsTotal + Number(shippingCost || 0) - Number(discount || 0);
+    const itemsTotal = items.reduce(
+      (sum, item) => sum + item.quantity * item.unitCost,
+      0,
+    );
+    const totalAmount =
+      itemsTotal + Number(shippingCost || 0) - Number(discount || 0);
     const finalStatus = (status as PurchaseStatus) || 'RECEIVED';
     const purchaseDateVal = purchaseDate ? new Date(purchaseDate) : new Date();
 
@@ -46,15 +59,17 @@ export class PurchasesService {
               lineTotal: item.quantity * item.unitCost,
             })),
           },
-          payments: payments ? {
-            create: payments.map((p) => ({
-              amount: p.amount,
-              method: p.method || 'CASH',
-              date: p.date ? new Date(p.date) : new Date(),
-              note: p.note,
-              createdById: userId,
-            })),
-          } : undefined,
+          payments: payments
+            ? {
+                create: payments.map((p) => ({
+                  amount: p.amount,
+                  method: p.method || 'CASH',
+                  date: p.date ? new Date(p.date) : new Date(),
+                  note: p.note,
+                  createdById: userId,
+                })),
+              }
+            : undefined,
         },
         include: { items: true, payments: true, supplier: true },
       });
@@ -116,12 +131,26 @@ export class PurchasesService {
       // 3. Clear Ledger
       await this.ledgerService.deleteEntriesForSource('PURCHASE', id);
       for (const p of oldPurchase.payments) {
-        await this.ledgerService.deleteEntriesForSource('PURCHASE_PAYMENT', p.id);
+        await this.ledgerService.deleteEntriesForSource(
+          'PURCHASE_PAYMENT',
+          p.id,
+        );
       }
 
-      const itemsTotal = dto.items ? dto.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0) : 0;
-      const discount = dto.discount !== undefined ? dto.discount : Number(oldPurchase.discount);
-      const shippingCost = dto.shippingCost !== undefined ? dto.shippingCost : Number(oldPurchase.shippingCost);
+      const itemsTotal = dto.items
+        ? dto.items.reduce(
+            (sum, item) => sum + item.quantity * item.unitCost,
+            0,
+          )
+        : 0;
+      const discount =
+        dto.discount !== undefined
+          ? dto.discount
+          : Number(oldPurchase.discount);
+      const shippingCost =
+        dto.shippingCost !== undefined
+          ? dto.shippingCost
+          : Number(oldPurchase.shippingCost);
       const totalAmount = itemsTotal + Number(shippingCost) - Number(discount);
       const finalStatus = (dto.status as PurchaseStatus) || oldPurchase.status;
 
@@ -129,31 +158,40 @@ export class PurchasesService {
       const updated = await tx.purchase.update({
         where: { id },
         data: {
-          supplierId: dto.supplierId !== undefined ? dto.supplierId : oldPurchase.supplierId,
-          purchaseDate: dto.purchaseDate ? new Date(dto.purchaseDate) : oldPurchase.purchaseDate,
+          supplierId:
+            dto.supplierId !== undefined
+              ? dto.supplierId
+              : oldPurchase.supplierId,
+          purchaseDate: dto.purchaseDate
+            ? new Date(dto.purchaseDate)
+            : oldPurchase.purchaseDate,
           status: finalStatus,
           totalAmount,
           discount,
           shippingCost,
           notes: dto.notes !== undefined ? dto.notes : oldPurchase.notes,
           updatedById: userId,
-          items: dto.items ? {
-            create: dto.items.map(item => ({
-              productId: item.productId,
-              quantity: item.quantity,
-              unitCost: item.unitCost,
-              lineTotal: item.quantity * item.unitCost,
-            })),
-          } : undefined,
-          payments: dto.payments ? {
-            create: dto.payments.map(p => ({
-              amount: p.amount,
-              method: p.method || 'CASH',
-              date: p.date ? new Date(p.date) : new Date(),
-              note: p.note,
-              createdById: userId,
-            })),
-          } : undefined,
+          items: dto.items
+            ? {
+                create: dto.items.map((item) => ({
+                  productId: item.productId,
+                  quantity: item.quantity,
+                  unitCost: item.unitCost,
+                  lineTotal: item.quantity * item.unitCost,
+                })),
+              }
+            : undefined,
+          payments: dto.payments
+            ? {
+                create: dto.payments.map((p) => ({
+                  amount: p.amount,
+                  method: p.method || 'CASH',
+                  date: p.date ? new Date(p.date) : new Date(),
+                  note: p.note,
+                  createdById: userId,
+                })),
+              }
+            : undefined,
         },
         include: { items: true, payments: true, supplier: true },
       });
@@ -217,15 +255,19 @@ export class PurchasesService {
   private async syncLedger(purchase: any) {
     if (purchase.supplierId && purchase.status === 'RECEIVED') {
       try {
-        const supplierName = purchase.supplier ? purchase.supplier.name : 'Unknown Supplier';
-        const supplierAccount = await this.ledgerService.getOrCreateAccountForEntity(
-          'SUPPLIER',
-          purchase.supplierId,
-          supplierName,
-          purchase.supplier?.contactId
-        );
-        const inventoryPurchasesAccount = await this.ledgerService.getSystemAccount('GENERAL_EXPENSE');
-        
+        const supplierName = purchase.supplier
+          ? purchase.supplier.name
+          : 'Unknown Supplier';
+        const supplierAccount =
+          await this.ledgerService.getOrCreateAccountForEntity(
+            'SUPPLIER',
+            purchase.supplierId,
+            supplierName,
+            purchase.supplier?.contactId,
+          );
+        const inventoryPurchasesAccount =
+          await this.ledgerService.getSystemAccount('GENERAL_EXPENSE');
+
         await this.ledgerService.recordDoubleEntry({
           transactionId: `PURCHASE-${purchase.id}`,
           sourceType: 'PURCHASE',
@@ -237,20 +279,29 @@ export class PurchasesService {
           note: `Purchase invoice #${purchase.id} from ${supplierName}`,
         });
       } catch (err) {
-        this.logger.error(`Failed to record ledger for Purchase #${purchase.id}: ${err.message}`);
+        this.logger.error(
+          `Failed to record ledger for Purchase #${purchase.id}: ${err.message}`,
+        );
       }
     }
 
     // Process payments (always logged regardless of status, as an advance if not received)
-    if (purchase.payments && purchase.payments.length > 0 && purchase.supplierId) {
+    if (
+      purchase.payments &&
+      purchase.payments.length > 0 &&
+      purchase.supplierId
+    ) {
       try {
-        const supplierName = purchase.supplier ? purchase.supplier.name : 'Unknown Supplier';
-        const supplierAccount = await this.ledgerService.getOrCreateAccountForEntity(
-          'SUPPLIER',
-          purchase.supplierId,
-          supplierName,
-          purchase.supplier?.contactId
-        );
+        const supplierName = purchase.supplier
+          ? purchase.supplier.name
+          : 'Unknown Supplier';
+        const supplierAccount =
+          await this.ledgerService.getOrCreateAccountForEntity(
+            'SUPPLIER',
+            purchase.supplierId,
+            supplierName,
+            purchase.supplier?.contactId,
+          );
         const cashAccount = await this.ledgerService.getSystemAccount('CASH');
 
         for (const p of purchase.payments) {
@@ -268,7 +319,9 @@ export class PurchasesService {
           }
         }
       } catch (err) {
-        this.logger.error(`Failed to record payment ledger for Purchase #${purchase.id}: ${err.message}`);
+        this.logger.error(
+          `Failed to record payment ledger for Purchase #${purchase.id}: ${err.message}`,
+        );
       }
     }
   }
