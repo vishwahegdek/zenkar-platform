@@ -28,7 +28,11 @@ export default function TabsLayout() {
         headerTitleStyle: { color: colors.text },
       }}
     >
-      <Tabs.Screen name="orders" options={{ title: 'Orders', tabBarIcon: tabIcon('cube-outline') }} />
+      <Tabs.Screen
+        name="orders"
+        // The orders screen draws its own header (search, Active/History tabs)
+        options={{ title: 'Orders', headerShown: false, tabBarIcon: tabIcon('cube-outline') }}
+      />
       <Tabs.Screen name="expenses" options={{ title: 'Expenses', tabBarIcon: tabIcon('receipt-outline') }} />
       <Tabs.Screen name="labour" options={{ title: 'Labour', tabBarIcon: tabIcon('people-outline') }} />
       <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: tabIcon('ellipsis-horizontal') }} />

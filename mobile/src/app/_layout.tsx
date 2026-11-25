@@ -32,6 +32,9 @@ function RootNavigator() {
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         {/* The estimator draws its own (dark) header */}
         <Stack.Screen name="estimator" options={{ headerShown: false }} />
+        <Stack.Screen name="orders/[id]" options={{ title: 'Order' }} />
+        <Stack.Screen name="orders/new" options={{ title: 'New order' }} />
+        <Stack.Screen name="quick-sale" options={{ title: 'Quick Sale' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
