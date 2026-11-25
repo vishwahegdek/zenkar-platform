@@ -36,14 +36,15 @@ const toForm = (o: Order): Form => ({
     estimateData: i.estimateData ?? null,
     savedEstimateId: i.savedEstimateId ?? null,
     description: i.description ?? '',
+    category: i.product?.category?.name ?? null,
   })),
   orderDate: apiToYmd(o.orderDate),
   dueDate: o.dueDate ? apiToYmd(o.dueDate) : null,
   notes: o.notes ?? '',
 });
 
-/** What the server stores for the items; used to tell whether the user changed them. */
-const itemsSignature = (lines: LineItem[]) => JSON.stringify(toOrderItems(lines).map(({ estimateData: _e, ...rest }) => rest));
+/** What the server stores for the items (estimates included); used to tell whether the user changed them. */
+const itemsSignature = (lines: LineItem[]) => JSON.stringify(toOrderItems(lines));
 
 /**
  * The web's Edit Order: customer, items (with notes), dates, internal notes.

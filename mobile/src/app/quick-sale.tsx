@@ -107,7 +107,7 @@ export default function QuickSaleScreen() {
       <ScreenContainer>
         <ScrollView contentContainerStyle={[styles.content, { paddingBottom: 110 + insets.bottom + keyboard }]} keyboardShouldPersistTaps="handled">
           <CustomerField value={customer} onChange={setCustomer} walkInAllowed />
-          <LineItemsEditor lines={lines} onChange={setLines} invalid={showErrors && errors.lines} />
+          <LineItemsEditor lines={lines} onChange={setLines} estimates={false} invalid={showErrors && errors.lines} />
 
           <View style={styles.card}>
             <Text style={styles.section}>Payment</Text>

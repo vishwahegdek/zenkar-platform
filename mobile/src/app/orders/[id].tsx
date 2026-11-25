@@ -6,6 +6,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/components/ui/Badge';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { useOrder, useUpdateItemStatus, useUpdateOrderStatus } from '@/features/orders/api';
+import { useItemEstimate } from '@/features/estimates/api';
+import { canEstimate, estimateBadge, hasEstimate, isDoorFrame } from '@/features/estimates/engine';
+import { openEstimate } from '@/features/estimates/session';
+import type { EstimateData } from '@/features/estimates/types';
 import { DiscountSheet } from '@/features/orders/DiscountSheet';
 import { OptionSheet } from '@/features/orders/OptionSheet';
 import { RecordPaymentSheet } from '@/features/orders/RecordPaymentSheet';
@@ -42,13 +46,6 @@ function confirmStatusChange(order: Order, next: OrderStatus, apply: () => void)
   ]);
 }
 
-function estimateLabel(data: Record<string, unknown>): string {
-  const template = data.activeTemplate === 'door_frame' ? 'Door Frame' : 'Custom';
-  const quote = Number(data.quotedAmount ?? 0);
-  const cost = Number(data.finalCost ?? data.totalCost ?? 0);
-  const amount = quote > 0 ? quote : cost;
-  return amount > 0 ? `Estimate · ${template} · ${formatINR(amount)}` : `Estimate · ${template}`;
-}
 
 export default function OrderDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -56,6 +53,23 @@ export default function OrderDetailsScreen() {
   const insets = useSafeAreaInsets();
   const query = useOrder(id);
   const updateStatus = useUpdateOrderStatus(id);
+  const itemEstimate = useItemEstimate(id);
+
+  // Saved straight to the server: the item's price becomes the quote and the order total follows
+  const openItemEstimate = (item: OrderItem) =>
+    openEstimate(router, {
+      title: item.productName,
+      initial: hasEstimate(item.estimateData) ? (item.estimateData as EstimateData) : null,
+      savedEstimateId: item.savedEstimateId ?? null,
+      template: isDoorFrame(item) ? 'door_frame' : 'custom',
+      currentPrice: Number(item.unitPrice) || 0,
+      onApply: async ({ estimateData, savedEstimateId }) => {
+        await itemEstimate.mutateAsync({ itemId: item.id, estimateData, savedEstimateId });
+      },
+      onRemove: async () => {
+        await itemEstimate.mutateAsync({ itemId: item.id, estimateData: null, savedEstimateId: null });
+      },
+    });
   const updateItem = useUpdateItemStatus(id);
   const [sheet, setSheet] = useState<SheetName>(null);
   const order = query.data;
@@ -208,12 +222,21 @@ export default function OrderDetailsScreen() {
                     </Pressable>
                     )}
                   </View>
-                  {item.estimateData && (
-                    <View style={styles.estimate}>
-                      <Ionicons name="construct-outline" size={14} color="#92400e" />
-                      <Text style={styles.estimateText}>{estimateLabel(item.estimateData)}</Text>
-                    </View>
+                  {(hasEstimate(item.estimateData) || canEstimate(item)) && (
+                    <Pressable
+                      onPress={() => openItemEstimate(item)}
+                      style={({ pressed }) => [hasEstimate(item.estimateData) ? styles.estimate : styles.estimateAdd, pressed && { opacity: 0.8 }]}
+                      accessibilityRole="button"
+                      accessibilityLabel={hasEstimate(item.estimateData) ? `Estimate: ${estimateBadge(item.estimateData)}. Edit` : `Attach estimate to ${item.productName}`}
+                    >
+                      <Ionicons name={hasEstimate(item.estimateData) ? 'construct-outline' : 'add'} size={15} color={hasEstimate(item.estimateData) ? '#92400e' : colors.primary} />
+                      <Text style={hasEstimate(item.estimateData) ? styles.estimateText : styles.estimateAddText} numberOfLines={2}>
+                        {hasEstimate(item.estimateData) ? estimateBadge(item.estimateData) : isDoorFrame(item) ? 'Configure Door Frame' : 'Attach estimate'}
+                      </Text>
+                      {hasEstimate(item.estimateData) && <Text style={styles.estimateEdit}>Edit</Text>}
+                    </Pressable>
                   )}
+                  {hasEstimate(item.estimateData) && !!item.estimateData.notes && <Text style={styles.muted}>{String(item.estimateData.notes)}</Text>}
                 </View>
               );
             })}
@@ -359,8 +382,11 @@ const styles = StyleSheet.create({
   itemBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   itemStatus: { minHeight: 32, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   itemStatusText: { fontSize: 12, fontWeight: '500' },
-  estimate: { alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 5 },
-  estimateText: { fontSize: 12, fontWeight: '700', color: '#92400e' },
+  estimate: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  estimateEdit: { fontSize: 12, fontWeight: '700', color: '#1d4ed8' },
+  estimateAdd: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 40, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#93c5fd', backgroundColor: '#eff6ff' },
+  estimateAddText: { fontSize: 13, fontWeight: '700', color: '#1d4ed8' },
+  estimateText: { flex: 1, fontSize: 12, fontWeight: '700', color: '#92400e' },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between' },
   totalLabel: { fontSize: 14, color: colors.textMuted },
   totalValue: { fontSize: 14, fontWeight: '500', color: colors.text },

@@ -28,6 +28,7 @@ import WoodTypesModal from '../../components/WoodTypesModal';
 import { calculateEstimate, ESTIMATION_ENGINE_VERSION } from '../../utils/estimationEngine';
 import { Storage, DEFAULT_WOOD_TYPES } from '../../utils/storage';
 import { shareEstimate } from '../../utils/shareUtils';
+import { api } from '../../lib/api';
 
 const STANDARD_BLOCKS = {
   custom: [{ id: 'b1', pcs: '1', l: '', lu: 'ft', w: '', wu: 'in', t: '', tu: 'in' }],
@@ -115,12 +116,30 @@ function MainApp() {
 
       const storedEstimates = await Storage.getSavedEstimates();
       setSavedEstimates(storedEstimates);
+
+      // Wood prices come from the server (the source of truth, same as the web and the order
+      // estimates); the copy on the phone is only an offline fallback. [MOB-03]
+      try {
+        const serverWoods = await api.get('/wood-types');
+        if (Array.isArray(serverWoods) && serverWoods.length > 0) {
+          setWoodTypes(serverWoods);
+          await Storage.saveWoodTypes(serverWoods);
+          const keepId = savedSelectedId && serverWoods.some((w) => w.id === savedSelectedId) ? savedSelectedId : serverWoods[0].id;
+          setSelectedWood(serverWoods.find((w) => w.id === keepId));
+        }
+      } catch {
+        // offline: keep the last prices saved on the phone
+      }
     })();
   }, []);
 
   const updateFormData = (updates) => {
     setFormData((prev) => ({ ...prev, ...updates }));
   };
+
+  // Prices are managed on the web so every phone and the web price the same way [MOB-03]
+  const showWoodPricesNote = () =>
+    Alert.alert('Wood prices', 'Wood prices are managed on the web: Wood Estimator → Manage Wood Types. The app uses those prices.');
 
   const handleSelectWood = async (wood) => {
     setSelectedWood(wood);
@@ -272,7 +291,7 @@ function MainApp() {
             {/* App Bar / Header */}
             <Header
               onOpenSaved={() => setLibraryModalVisible(true)}
-              onOpenWoodManager={() => setWoodModalVisible(true)}
+              onOpenWoodManager={showWoodPricesNote}
               onReset={handleReset}
               onShare={handleShare}
               savedCount={savedEstimates.length}
@@ -289,7 +308,7 @@ function MainApp() {
               woodTypes={woodTypes}
               selectedWood={selectedWood}
               onSelectWood={handleSelectWood}
-              onOpenWoodManager={() => setWoodModalVisible(true)}
+              onOpenWoodManager={showWoodPricesNote}
             />
 
             {/* Main Scrollable Form Body */}

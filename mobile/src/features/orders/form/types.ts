@@ -15,6 +15,8 @@ export type LineItem = {
   unitPrice: number;
   estimateData?: Record<string, unknown> | null;
   savedEstimateId?: number | null;
+  /** Product category name: decides whether the line takes an estimate (Doors & Frames, Furniture) */
+  category?: string | null;
   /** Per-item note (the web's "Notes" line under each product), stored as order_items.description */
   description?: string;
 };
