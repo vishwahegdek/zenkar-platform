@@ -40,6 +40,7 @@ describe('OrdersService', () => {
     mockPrismaService.$transaction.mockImplementation(async (arg) =>
       typeof arg === 'function' ? arg(mockPrismaService) : Promise.all(arg),
     );
+    mockPrismaService.payment.groupBy.mockResolvedValue([]);
     mockLedgerService.getOrCreateAccountForEntity.mockResolvedValue({
       id: 500,
     });
@@ -135,6 +136,34 @@ describe('OrdersService', () => {
             Ready: 4,
             Delivered: 0,
           },
+        }),
+      );
+    });
+  });
+
+  describe('outstanding total [ORD-10]', () => {
+    it('sums positive balances across all matching orders, ignoring overpaid ones', async () => {
+      mockPrismaService.order.findMany
+        .mockResolvedValueOnce([]) // the page of orders
+        .mockResolvedValueOnce([
+          { id: 1, totalAmount: 1000, discount: 0 }, // paid 300 -> owes 700
+          { id: 2, totalAmount: 500, discount: 100 }, // paid 0   -> owes 400
+          { id: 3, totalAmount: 200, discount: 0 }, // paid 250 -> overpaid, counts 0
+        ]);
+      mockPrismaService.order.count.mockResolvedValue(3);
+      mockPrismaService.order.groupBy.mockResolvedValue([]);
+      mockPrismaService.payment.groupBy.mockResolvedValue([
+        { orderId: 1, _sum: { amount: 300 } },
+        { orderId: 3, _sum: { amount: 250 } },
+      ]);
+
+      const res = await service.findAll('active', 1, 20);
+
+      expect(res.meta.outstanding).toBe(1100);
+      // payments are restricted to the same orders as the list
+      expect(mockPrismaService.payment.groupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { order: expect.objectContaining({ isDeleted: false }) },
         }),
       );
     });

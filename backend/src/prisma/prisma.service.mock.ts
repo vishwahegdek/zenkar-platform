@@ -45,6 +45,7 @@ export const mockPrismaService = {
     deleteMany: jest.fn(),
   },
   payment: {
+    groupBy: jest.fn(),
     create: jest.fn(),
     findMany: jest.fn(),
     findUnique: jest.fn(),

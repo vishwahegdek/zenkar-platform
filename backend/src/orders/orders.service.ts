@@ -542,6 +542,7 @@ export class OrdersService implements OnModuleInit {
     ]);
 
     const data = orders.map((order) => this.calculateOrderTotals(order));
+    const outstanding = await this.sumOutstanding(where);
 
     return {
       data,
@@ -550,6 +551,8 @@ export class OrdersService implements OnModuleInit {
         page,
         limit,
         totalPages: Math.ceil(total / limit),
+        // Sum of positive balances across ALL matching orders (not just this page) [ORD-10]
+        outstanding,
         filter: filterKey ?? 'All',
         // Count per chip for the current view + search (for chip badges) [ORD-01]
         counts: countOrdersByFilter(
@@ -562,6 +565,35 @@ export class OrdersService implements OnModuleInit {
         ),
       },
     };
+  }
+
+  /**
+   * Total still owed on the orders matching `where`: per order max(0, total - discount - paid),
+   * so an overpaid order doesn't hide what others owe. Same balance rule as calculateOrderTotals.
+   */
+  private async sumOutstanding(where: Prisma.OrderWhereInput): Promise<number> {
+    const [orders, paid] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        select: { id: true, totalAmount: true, discount: true },
+      }),
+      this.prisma.payment.groupBy({
+        by: ['orderId'],
+        where: { order: where },
+        _sum: { amount: true },
+      }),
+    ]);
+    const paidByOrder = new Map(
+      paid.map((p) => [p.orderId, Number(p._sum.amount ?? 0)]),
+    );
+    const sum = orders.reduce((acc, o) => {
+      const balance =
+        Number(o.totalAmount) -
+        Number(o.discount ?? 0) -
+        (paidByOrder.get(o.id) ?? 0);
+      return acc + Math.max(0, balance);
+    }, 0);
+    return Math.round(sum * 100) / 100;
   }
 
   async findProductionOrders(userId: number) {
