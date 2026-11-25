@@ -21,9 +21,19 @@ export default function LabourEntry() {
 
   const mutation = useMutation({
     mutationFn: (updates) => api.post('/labour/daily', { date: selectedDate, updates }),
-    onSuccess: () => {
+    onSuccess: (res, updates) => {
       queryClient.invalidateQueries(['labourDaily', selectedDate]);
-      toast.success('Updated Successfully!');
+      // Entries inside an already-settled period are not saved; say so instead of a false "saved". [LAB-01]
+      const skippedIds = res?.skipped || [];
+      if (skippedIds.length > 0) {
+        const names = skippedIds
+          .map(id => dailyView?.find(l => l.id === id)?.name || `#${id}`)
+          .join(', ');
+        if (skippedIds.length < updates.length) toast.success('Other entries saved.');
+        toast.error(`Not saved for ${names}: this date is already settled.`, { duration: 6000 });
+      } else {
+        toast.success('Updated Successfully!');
+      }
     },
     onError: (err) => toast.error('Update Failed: ' + err.message)
   });

@@ -50,7 +50,9 @@ const ExpenseForm = () => {
       setValue('amount', expense.amount);
       setValue('description', expense.description);
       setValue('categoryId', expense.categoryId);
-      
+      // Preload the account it was paid from (returned by GET /expenses/:id) [EXP-01]
+      if (expense.paymentAccountId) setPaymentAccountId(expense.paymentAccountId);
+
       if (expense.recipient) {
          setSelectedRecipient({
              name: expense.recipient.name,

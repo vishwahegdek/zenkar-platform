@@ -21,6 +21,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Review #3: Orders UI/UX (web) | Items `ORD-*`. Decision: Android-first; web in maintenance mode (see `docs/ANDROID_ROADMAP.md`) |
 | 2026-11-25 | Fixed BE-01, BE-02, BE-03, ORD-15 · found BE-11, BE-12 | Step 2 (backend readiness) of `docs/ANDROID_ROADMAP.md` |
 | 2026-11-25 | Decision: contacts written on the phone, not via server-side Google sync | Items BE-13 [API], MOB-10 [App brief] |
+| 2026-11-25 | Fixed BE-12, EXP-01; LAB-01 (API + web) | Expenses/labour/purchases ledger now transactional |
 
 ---
 
@@ -56,10 +57,10 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Where:** `backend/src/orders/orders.service.ts` `processItems` → `tx.product.create(...)` without `category`
 - **Problem:** `Product.category` is now required, but the on-the-fly product creation path doesn't set one → `PrismaClientValidationError: Argument category is missing` (500). The web form blocks unlisted products, so users likely don't hit it, but `test/orders.e2e-spec.ts` and `test/strict_orders.e2e-spec.ts` fail 14/31 tests because of it (identical before and after the BE-01 change).
 - **Fix:** Either assign a default "Uncategorised" category or reject unlisted products with a 400; update the e2e tests accordingly.
-- **Check:** `cd backend && npx jest --config ./test/jest-e2e.json --runInBand test/orders.e2e-spec.ts test/strict_orders.e2e-spec.ts` → all pass.
+- **Check:** `cd backend && npx jest --config ./test/jest-e2e.json --runInBand test/orders.e2e-spec.ts test/strict_orders.e2e-spec.ts test/inventory-flow.e2e-spec.ts` → all pass. (`inventory-flow` also fails 4/4 from step 1 "Create Inventory Tracked Product", likely the same category requirement; confirm when fixing.)
 
 #### BE-12 · Expenses, labour and purchases write ledger entries outside their transactions
-- **Status:** 🔴 Open · **Found:** 2026-11-25 · *(launch blocker for the Expenses and Labour modules)*
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=BE-12`). Every ledger write in these services now passes the transaction client, and errors propagate (no more `try/catch` + `console.error`). Covered: expense create/update/delete; labour daily view (whole day in one transaction, 30s timeout), settlement, payment, labourer rename; purchase create/update/delete (`update` was also deleting ledger entries with `this.prisma` *inside* its transaction callback). Labour payments with an unknown `accountId` are now rejected (400) instead of being saved without a ledger entry. Verified: expenses + labour e2e 21/21 pass against the real DB, identical to before the change. · **Found:** 2026-11-25
 - **Where:** `backend/src/expenses/expenses.service.ts`, `backend/src/labour/labour.service.ts`, `backend/src/purchases/purchases.service.ts`
 - **Fix:** Same pattern as BE-01: pass `tx` into `LedgerService` methods (already supported).
 - **Check:** every `ledgerService.recordDoubleEntry(` / `deleteEntriesForSource(` call in those files passes a `tx` argument.
@@ -70,6 +71,20 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Problem:** Creating a customer with a phone number fails with `GOOGLE_SYNC_REQUIRED` unless the user linked Google or `skipGoogleSync` is set. The web handles it by catching the error, showing a confirm dialog and retrying with `skipGoogleSync: true`. The Android app shouldn't need to know about this flag.
 - **Fix:** Creating a customer just saves the record (plus the Contact row for dedupe by formatted phone). Delete the Google sync code, the OAuth strategy and the dependencies; drop `skipGoogleSync` from DTOs and web callers. Check the `googleRefreshToken` user column before dropping it in a migration.
 - **Check:** `grep -rn "GOOGLE_SYNC_REQUIRED\|skipGoogleSync\|googleapis" backend/src frontend/src backend/package.json` → nothing.
+
+#### EXP-01 · Editing an expense could silently move it to Cash
+- **Status:** ✅ Fixed 2026-11-25 (`git log --grep=EXP-01`) · **Found:** 2026-11-25 · **Tag:** [API]
+- **Where:** `backend/src/expenses/expenses.service.ts` `updateExpense`; `frontend/src/pages/ExpenseForm.jsx`
+- **Problem:** The expense row doesn't store its payment account (only the ledger credit entry does). Update used `paymentAccountId || CASH`, so any edit that didn't resend the account moved the expense to Cash. The web edit form didn't preload the account, so users had to remember and re-pick it.
+- **Fix:** Update keeps the existing ledger credit account unless a new one is sent; `GET /expenses/:id` now returns `paymentAccountId`; the web form preloads it.
+- **Check:** unit test `keeps the original payment account when an edit does not send one`.
+
+#### LAB-01 · Daily labour entries inside a settled period were skipped silently
+- **Status:** 🟡 API + web fixed 2026-11-25 (`git log --grep=LAB-01`); app must handle it · **Found:** 2026-11-25 · **Tag:** [API] + [App brief]
+- **Where:** `backend/src/labour/labour.service.ts` `updateDailyView`; `frontend/src/pages/Labour/LabourEntry.jsx`
+- **Problem:** Entries dated on/before a labourer's last settlement were skipped with `continue`, and the API still returned `{ success: true }`, so the screen said "Updated Successfully!" for data that wasn't saved.
+- **Fix:** The API returns `{ success: true, skipped: [labourerIds] }`; the web shows which labourers weren't saved. **App brief:** the Android daily-entry screen must show the same, ideally locking settled rows before the user types.
+- **Check:** unit test `reports labourers skipped because the date is inside a settled period`.
 
 ### P2: Security
 

@@ -3,7 +3,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreatePurchaseDto } from './dto/create-purchase.dto';
 import { UpdatePurchaseDto } from './dto/update-purchase.dto';
 import { InventoryService } from '../inventory/inventory.service';
-import { InventoryTransactionType, PurchaseStatus } from '@prisma/client';
+import {
+  InventoryTransactionType,
+  Prisma,
+  PurchaseStatus,
+} from '@prisma/client';
 import { LedgerService } from '../ledger/ledger.service';
 
 @Injectable()
@@ -88,10 +92,11 @@ export class PurchasesService {
         }
       }
 
+      // 3. Ledger, in the same transaction [BE-12]
+      await this.syncLedger(tx, purchase);
+
       return purchase;
     });
-
-    await this.syncLedger(result);
 
     return result;
   }
@@ -128,12 +133,13 @@ export class PurchasesService {
       await tx.purchaseItem.deleteMany({ where: { purchaseId: id } });
       await tx.purchasePayment.deleteMany({ where: { purchaseId: id } });
 
-      // 3. Clear Ledger
-      await this.ledgerService.deleteEntriesForSource('PURCHASE', id);
+      // 3. Clear Ledger (inside the transaction) [BE-12]
+      await this.ledgerService.deleteEntriesForSource('PURCHASE', id, tx);
       for (const p of oldPurchase.payments) {
         await this.ledgerService.deleteEntriesForSource(
           'PURCHASE_PAYMENT',
           p.id,
+          tx,
         );
       }
 
@@ -210,10 +216,11 @@ export class PurchasesService {
         }
       }
 
+      // 6. Re-write ledger in the same transaction [BE-12]
+      await this.syncLedger(tx, updated);
+
       return updated;
     });
-
-    await this.syncLedger(result);
 
     return result;
   }
@@ -241,34 +248,44 @@ export class PurchasesService {
         }
       }
 
+      // Ledger deletes in the same transaction [BE-12]
+      await this.ledgerService.deleteEntriesForSource('PURCHASE', id, tx);
+      for (const p of oldPurchase.payments) {
+        await this.ledgerService.deleteEntriesForSource(
+          'PURCHASE_PAYMENT',
+          p.id,
+          tx,
+        );
+      }
+
       await tx.purchase.delete({ where: { id } });
     });
-
-    await this.ledgerService.deleteEntriesForSource('PURCHASE', id);
-    for (const p of oldPurchase.payments) {
-      await this.ledgerService.deleteEntriesForSource('PURCHASE_PAYMENT', p.id);
-    }
 
     return { success: true };
   }
 
-  private async syncLedger(purchase: any) {
+  /**
+   * Writes the purchase invoice and payment ledger entries. Must run inside the caller's
+   * transaction; errors propagate so the purchase and the books commit or roll back together. [BE-12]
+   */
+  private async syncLedger(tx: Prisma.TransactionClient, purchase: any) {
     if (purchase.supplierId && purchase.status === 'RECEIVED') {
-      try {
-        const supplierName = purchase.supplier
-          ? purchase.supplier.name
-          : 'Unknown Supplier';
-        const supplierAccount =
-          await this.ledgerService.getOrCreateAccountForEntity(
-            'SUPPLIER',
-            purchase.supplierId,
-            supplierName,
-            purchase.supplier?.contactId,
-          );
-        const inventoryPurchasesAccount =
-          await this.ledgerService.getSystemAccount('GENERAL_EXPENSE');
+      const supplierName = purchase.supplier
+        ? purchase.supplier.name
+        : 'Unknown Supplier';
+      const supplierAccount =
+        await this.ledgerService.getOrCreateAccountForEntity(
+          'SUPPLIER',
+          purchase.supplierId,
+          supplierName,
+          purchase.supplier?.contactId,
+          tx,
+        );
+      const inventoryPurchasesAccount =
+        await this.ledgerService.getSystemAccount('GENERAL_EXPENSE', tx);
 
-        await this.ledgerService.recordDoubleEntry({
+      await this.ledgerService.recordDoubleEntry(
+        {
           transactionId: `PURCHASE-${purchase.id}`,
           sourceType: 'PURCHASE',
           sourceId: purchase.id,
@@ -277,12 +294,9 @@ export class PurchasesService {
           creditAccountId: supplierAccount.id,
           amount: Number(purchase.totalAmount),
           note: `Purchase invoice #${purchase.id} from ${supplierName}`,
-        });
-      } catch (err) {
-        this.logger.error(
-          `Failed to record ledger for Purchase #${purchase.id}: ${err.message}`,
-        );
-      }
+        },
+        tx,
+      );
     }
 
     // Process payments (always logged regardless of status, as an advance if not received)
@@ -291,22 +305,23 @@ export class PurchasesService {
       purchase.payments.length > 0 &&
       purchase.supplierId
     ) {
-      try {
-        const supplierName = purchase.supplier
-          ? purchase.supplier.name
-          : 'Unknown Supplier';
-        const supplierAccount =
-          await this.ledgerService.getOrCreateAccountForEntity(
-            'SUPPLIER',
-            purchase.supplierId,
-            supplierName,
-            purchase.supplier?.contactId,
-          );
-        const cashAccount = await this.ledgerService.getSystemAccount('CASH');
+      const supplierName = purchase.supplier
+        ? purchase.supplier.name
+        : 'Unknown Supplier';
+      const supplierAccount =
+        await this.ledgerService.getOrCreateAccountForEntity(
+          'SUPPLIER',
+          purchase.supplierId,
+          supplierName,
+          purchase.supplier?.contactId,
+          tx,
+        );
+      const cashAccount = await this.ledgerService.getSystemAccount('CASH', tx);
 
-        for (const p of purchase.payments) {
-          if (Number(p.amount) > 0) {
-            await this.ledgerService.recordDoubleEntry({
+      for (const p of purchase.payments) {
+        if (Number(p.amount) > 0) {
+          await this.ledgerService.recordDoubleEntry(
+            {
               transactionId: `PURCHASE_PAYMENT-${p.id}`,
               sourceType: 'PURCHASE_PAYMENT',
               sourceId: p.id,
@@ -315,13 +330,10 @@ export class PurchasesService {
               creditAccountId: cashAccount.id, // Cash decreases
               amount: Number(p.amount),
               note: `Payment for Purchase #${purchase.id} to ${supplierName}`,
-            });
-          }
+            },
+            tx,
+          );
         }
-      } catch (err) {
-        this.logger.error(
-          `Failed to record payment ledger for Purchase #${purchase.id}: ${err.message}`,
-        );
       }
     }
   }

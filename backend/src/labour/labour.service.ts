@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerService } from '../ledger/ledger.service';
 
@@ -92,117 +92,138 @@ export class LabourService {
       settlementMap.set(s.labourerId, s.settlementDate),
     );
 
-    for (const update of updates) {
-      const labourerId = update.contactId;
+    const skipped: number[] = [];
 
-      // IMMUTABILITY CHECK
-      const lastSettlementDate = settlementMap.get(labourerId);
-      if (lastSettlementDate && date <= lastSettlementDate) {
-        // Skip immutability violation silently to allow other valid updates to proceed
-        continue;
-      }
+    // All attendance, payments and their ledger entries for this day commit together. [BE-12]
+    // Generous timeout: one day can touch many labourers.
+    await this.prisma.$transaction(
+      async (tx) => {
+        for (const update of updates) {
+          const labourerId = update.contactId;
 
-      // A. Attendance
-      if (update.attendance > 0) {
-        const existing = await this.prisma.attendance.findFirst({
-          where: { labourerId, date },
-        });
+          // IMMUTABILITY CHECK
+          const lastSettlementDate = settlementMap.get(labourerId);
+          if (lastSettlementDate && date <= lastSettlementDate) {
+            // Settled period is immutable: skip this labourer but report it back so the
+            // client can tell the user instead of showing a false "saved". [LAB-01]
+            skipped.push(labourerId);
+            continue;
+          }
 
-        if (existing) {
-          if (Number(existing.value) !== update.attendance) {
-            await this.prisma.attendance.update({
-              where: { id: existing.id },
-              data: { value: update.attendance } as any,
+          // A. Attendance
+          if (update.attendance > 0) {
+            const existing = await tx.attendance.findFirst({
+              where: { labourerId, date },
+            });
+
+            if (existing) {
+              if (Number(existing.value) !== update.attendance) {
+                await tx.attendance.update({
+                  where: { id: existing.id },
+                  data: { value: update.attendance } as any,
+                });
+              }
+            } else {
+              await tx.attendance.create({
+                data: { labourerId, date, value: update.attendance } as any,
+              });
+            }
+          } else {
+            await tx.attendance.deleteMany({
+              where: { labourerId, date },
             });
           }
-        } else {
-          await this.prisma.attendance.create({
-            data: { labourerId, date, value: update.attendance } as any,
-          });
-        }
-      } else {
-        await this.prisma.attendance.deleteMany({
-          where: { labourerId, date },
-        });
-      }
 
-      // B. LabourPayment
-      const cashAccount = await this.ledgerService.getSystemAccount('CASH');
-      if (update.amount !== 0) {
-        const existingPayments = await this.prisma.labourPayment.findMany({
-          where: {
-            labourerId,
-            date: { equals: date },
-            accountId: cashAccount.id,
-          },
-        });
-
-        const currentTotal = existingPayments.reduce(
-          (sum, p) => sum + Number(p.amount),
-          0,
-        );
-
-        if (currentTotal !== update.amount) {
-          // Delete existing entries and their ledger records
-          for (const ep of existingPayments) {
-            await this.ledgerService.deleteEntriesForSource(
-              'LABOUR_PAYMENT',
-              ep.id,
-            );
-          }
-          await this.prisma.labourPayment.deleteMany({
-            where: { labourerId, date: date, accountId: cashAccount.id },
-          });
-
-          const p = await this.prisma.labourPayment.create({
-            data: {
-              labourerId,
-              amount: update.amount,
-              date: date,
-              note: 'Daily Labour Wage',
-              createdById: userId,
-              accountId: cashAccount.id,
-            } as any,
-          });
-
-          // Ledger Entry
-          const labourerObj = await this.prisma.labourer.findUnique({
-            where: { id: labourerId },
-          });
-          const labourerAcc =
-            await this.ledgerService.getOrCreateAccountForEntity(
-              'LABOURER',
-              labourerId,
-              labourerObj?.name || 'Labourer',
-            );
-          await this.ledgerService.recordDoubleEntry({
-            transactionId: `LABOUR-PAY-${p.id}`,
-            sourceType: 'LABOUR_PAYMENT',
-            sourceId: p.id,
-            date: p.date,
-            debitAccountId: labourerAcc.id,
-            creditAccountId: cashAccount.id,
-            amount: Number(p.amount),
-            note: 'Daily Labour Wage Cash Payment',
-          });
-        }
-      } else {
-        const existingPayments = await this.prisma.labourPayment.findMany({
-          where: { labourerId, date: date, accountId: cashAccount.id },
-        });
-        for (const ep of existingPayments) {
-          await this.ledgerService.deleteEntriesForSource(
-            'LABOUR_PAYMENT',
-            ep.id,
+          // B. LabourPayment
+          const cashAccount = await this.ledgerService.getSystemAccount(
+            'CASH',
+            tx,
           );
-        }
-        await this.prisma.labourPayment.deleteMany({
-          where: { labourerId, date: date, accountId: cashAccount.id },
-        });
-      }
-    }
+          if (update.amount !== 0) {
+            const existingPayments = await tx.labourPayment.findMany({
+              where: {
+                labourerId,
+                date: { equals: date },
+                accountId: cashAccount.id,
+              },
+            });
 
-    return { success: true };
+            const currentTotal = existingPayments.reduce(
+              (sum, p) => sum + Number(p.amount),
+              0,
+            );
+
+            if (currentTotal !== update.amount) {
+              // Delete existing entries and their ledger records
+              for (const ep of existingPayments) {
+                await this.ledgerService.deleteEntriesForSource(
+                  'LABOUR_PAYMENT',
+                  ep.id,
+                  tx,
+                );
+              }
+              await tx.labourPayment.deleteMany({
+                where: { labourerId, date: date, accountId: cashAccount.id },
+              });
+
+              const p = await tx.labourPayment.create({
+                data: {
+                  labourerId,
+                  amount: update.amount,
+                  date: date,
+                  note: 'Daily Labour Wage',
+                  createdById: userId,
+                  accountId: cashAccount.id,
+                } as any,
+              });
+
+              // Ledger Entry
+              const labourerObj = await tx.labourer.findUnique({
+                where: { id: labourerId },
+              });
+              const labourerAcc =
+                await this.ledgerService.getOrCreateAccountForEntity(
+                  'LABOURER',
+                  labourerId,
+                  labourerObj?.name || 'Labourer',
+                  undefined,
+                  tx,
+                );
+              await this.ledgerService.recordDoubleEntry(
+                {
+                  transactionId: `LABOUR-PAY-${p.id}`,
+                  sourceType: 'LABOUR_PAYMENT',
+                  sourceId: p.id,
+                  date: p.date,
+                  debitAccountId: labourerAcc.id,
+                  creditAccountId: cashAccount.id,
+                  amount: Number(p.amount),
+                  note: 'Daily Labour Wage Cash Payment',
+                },
+                tx,
+              );
+            }
+          } else {
+            const existingPayments = await tx.labourPayment.findMany({
+              where: { labourerId, date: date, accountId: cashAccount.id },
+            });
+            for (const ep of existingPayments) {
+              await this.ledgerService.deleteEntriesForSource(
+                'LABOUR_PAYMENT',
+                ep.id,
+                tx,
+              );
+            }
+            await tx.labourPayment.deleteMany({
+              where: { labourerId, date: date, accountId: cashAccount.id },
+            });
+          }
+        }
+      },
+      { timeout: 30000 },
+    );
+
+    return { success: true, skipped };
   }
 
   async getAnalytics(fromStr: string, toStr: string, labourerId?: number) {
@@ -489,20 +510,24 @@ export class LabourService {
     const existing = await this.prisma.labourer.findFirst({ where: { id } });
     if (!existing) throw new Error('Labourer not found');
 
-    const updatedLabourer = await this.prisma.labourer.update({
-      where: { id },
-      data: {
-        name: data.name,
-        defaultDailyWage: data.defaultDailyWage,
-      },
+    const updatedLabourer = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.labourer.update({
+        where: { id },
+        data: {
+          name: data.name,
+          defaultDailyWage: data.defaultDailyWage,
+        },
+      });
+      // Keep Ledger Account name in sync
+      await this.ledgerService.getOrCreateAccountForEntity(
+        'LABOURER',
+        id,
+        data.name,
+        undefined,
+        tx,
+      );
+      return updated;
     });
-
-    // Keep Ledger Account name in sync
-    await this.ledgerService.getOrCreateAccountForEntity(
-      'LABOURER',
-      id,
-      data.name,
-    );
 
     return updatedLabourer;
   }
@@ -535,24 +560,23 @@ export class LabourService {
 
     if (!stat) throw new Error('Labourer stats not found');
 
-    // 2. Create Settlement Snapshot
-    const settlement = await this.prisma.labourSettlement.create({
-      data: {
-        labourerId,
-        settlementDate,
-        totalAttendance: stat.totalDays,
-        totalPayable: stat.totalSalary, // Salary generated
-        totalPaid: stat.totalPaid,
-        netBalance: isCarryForward ? stat.balance : 0,
-        wageSnapshot: stat.salary, // Save the wage at this point
-        note,
-        isCarryForward,
-      },
-    });
+    // 2. Create Settlement Snapshot and its ledger entries in one transaction [BE-12]
+    const settlement = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.labourSettlement.create({
+        data: {
+          labourerId,
+          settlementDate,
+          totalAttendance: stat.totalDays,
+          totalPayable: stat.totalSalary, // Salary generated
+          totalPaid: stat.totalPaid,
+          netBalance: isCarryForward ? stat.balance : 0,
+          wageSnapshot: stat.salary, // Save the wage at this point
+          note,
+          isCarryForward,
+        },
+      });
 
-    // Record ledger entries for settlement
-    try {
-      const labourer = await this.prisma.labourer.findUnique({
+      const labourer = await tx.labourer.findUnique({
         where: { id: labourerId },
       });
       if (labourer) {
@@ -561,58 +585,67 @@ export class LabourService {
             'LABOURER',
             labourerId,
             labourer.name,
+            undefined,
+            tx,
           );
-        const wageExpenseAccount =
-          await this.ledgerService.getSystemAccount('WAGE_EXPENSE');
-        const cashAccount = await this.ledgerService.getSystemAccount('CASH');
+        const wageExpenseAccount = await this.ledgerService.getSystemAccount(
+          'WAGE_EXPENSE',
+          tx,
+        );
+        const cashAccount = await this.ledgerService.getSystemAccount(
+          'CASH',
+          tx,
+        );
 
-        const transactionId = `SETTLEMENT-${settlement.id}`;
+        const transactionId = `SETTLEMENT-${created.id}`;
 
         // Step 1: Recognize what they earned (totalPayable)
-        if (Number(settlement.totalPayable) > 0) {
-          await this.ledgerService.recordDoubleEntry({
-            transactionId,
-            sourceType: 'LABOUR_SETTLEMENT',
-            sourceId: settlement.id,
-            date: settlement.settlementDate,
-            debitAccountId: wageExpenseAccount.id,
-            creditAccountId: labourerAccount.id,
-            amount: Number(settlement.totalPayable),
-            note: `Wage Expense accrued for labourer ${labourer.name} up to ${settlement.settlementDate.toISOString().split('T')[0]}`,
-          });
+        if (Number(created.totalPayable) > 0) {
+          await this.ledgerService.recordDoubleEntry(
+            {
+              transactionId,
+              sourceType: 'LABOUR_SETTLEMENT',
+              sourceId: created.id,
+              date: created.settlementDate,
+              debitAccountId: wageExpenseAccount.id,
+              creditAccountId: labourerAccount.id,
+              amount: Number(created.totalPayable),
+              note: `Wage Expense accrued for labourer ${labourer.name} up to ${created.settlementDate.toISOString().split('T')[0]}`,
+            },
+            tx,
+          );
         }
 
         // Step 2: Recognize what we paid them (totalPaid)
         // Payments now hit the ledger directly when recorded, so we skip bulk recording here.
         // Step 3: Write off the difference if Settle Clear (!isCarryForward)
         if (!isCarryForward) {
-          const diff =
-            Number(settlement.totalPayable) - Number(settlement.totalPaid);
+          const diff = Number(created.totalPayable) - Number(created.totalPaid);
           if (Math.abs(diff) > 0.01) {
             // Tolerate small floating point issues
             const isShortfall = diff > 0; // We owed them more than we paid
-            await this.ledgerService.recordDoubleEntry({
-              transactionId: `${transactionId}-WRITEOFF`,
-              sourceType: 'LABOUR_SETTLEMENT',
-              sourceId: settlement.id,
-              date: settlement.settlementDate,
-              debitAccountId: isShortfall
-                ? labourerAccount.id
-                : wageExpenseAccount.id,
-              creditAccountId: isShortfall
-                ? wageExpenseAccount.id
-                : labourerAccount.id,
-              amount: Math.abs(diff),
-              note: `Settle Clear write-off for mismatches up to ${settlement.settlementDate.toISOString().split('T')[0]}`,
-            });
+            await this.ledgerService.recordDoubleEntry(
+              {
+                transactionId: `${transactionId}-WRITEOFF`,
+                sourceType: 'LABOUR_SETTLEMENT',
+                sourceId: created.id,
+                date: created.settlementDate,
+                debitAccountId: isShortfall
+                  ? labourerAccount.id
+                  : wageExpenseAccount.id,
+                creditAccountId: isShortfall
+                  ? wageExpenseAccount.id
+                  : labourerAccount.id,
+                amount: Math.abs(diff),
+                note: `Settle Clear write-off for mismatches up to ${created.settlementDate.toISOString().split('T')[0]}`,
+              },
+              tx,
+            );
           }
         }
       }
-    } catch (err) {
-      console.error(
-        `Failed to record ledger entries for Labour Settlement #${settlement.id}: ${err.message}`,
-      );
-    }
+      return created;
+    });
 
     return settlement;
   }
@@ -632,42 +665,55 @@ export class LabourService {
     userId?: number,
     accountId?: number,
   ) {
-    const labourerObj = await this.prisma.labourer.findUnique({
-      where: { id: labourerId },
-    });
-    const labourerAccount =
-      await this.ledgerService.getOrCreateAccountForEntity(
-        'LABOURER',
-        labourerId,
-        labourerObj?.name || 'Labourer',
-      );
-    const paymentAccount = accountId
-      ? await this.prisma.ledgerAccount.findUnique({ where: { id: accountId } })
-      : await this.ledgerService.getSystemAccount('CASH');
-
-    const payment = await this.prisma.labourPayment.create({
-      data: {
-        labourerId,
-        amount,
-        date,
-        note: note || 'Labour Payment',
-        createdById: userId,
-        accountId: paymentAccount?.id,
-      },
-    });
-
-    if (paymentAccount) {
-      await this.ledgerService.recordDoubleEntry({
-        transactionId: `LABOUR-PAY-${payment.id}`,
-        sourceType: 'LABOUR_PAYMENT',
-        sourceId: payment.id,
-        date: payment.date,
-        debitAccountId: labourerAccount.id,
-        creditAccountId: paymentAccount.id,
-        amount: Number(amount),
-        note: note || 'Labour Payment',
+    // Payment and its ledger entry commit together [BE-12]
+    const payment = await this.prisma.$transaction(async (tx) => {
+      const labourerObj = await tx.labourer.findUnique({
+        where: { id: labourerId },
       });
-    }
+      const labourerAccount =
+        await this.ledgerService.getOrCreateAccountForEntity(
+          'LABOURER',
+          labourerId,
+          labourerObj?.name || 'Labourer',
+          undefined,
+          tx,
+        );
+      const paymentAccount = accountId
+        ? await tx.ledgerAccount.findUnique({ where: { id: accountId } })
+        : await this.ledgerService.getSystemAccount('CASH', tx);
+      if (!paymentAccount) {
+        // Previously the payment was saved with no ledger entry. [BE-12]
+        throw new BadRequestException(
+          `Payment account #${accountId} not found`,
+        );
+      }
+
+      const created = await tx.labourPayment.create({
+        data: {
+          labourerId,
+          amount,
+          date,
+          note: note || 'Labour Payment',
+          createdById: userId,
+          accountId: paymentAccount?.id,
+        },
+      });
+
+      await this.ledgerService.recordDoubleEntry(
+        {
+          transactionId: `LABOUR-PAY-${created.id}`,
+          sourceType: 'LABOUR_PAYMENT',
+          sourceId: created.id,
+          date: created.date,
+          debitAccountId: labourerAccount.id,
+          creditAccountId: paymentAccount.id,
+          amount: Number(amount),
+          note: note || 'Labour Payment',
+        },
+        tx,
+      );
+      return created;
+    });
 
     return payment;
   }

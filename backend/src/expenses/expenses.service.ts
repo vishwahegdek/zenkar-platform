@@ -68,63 +68,29 @@ export class ExpensesService {
       recipientId = recipient.id;
     }
 
-    const expense = await this.prisma.expense.create({
-      data: {
-        amount: data.amount,
-        categoryId: data.categoryId,
-        description: data.description,
-        recipientId: recipientId,
-        method: data.paymentMethod || 'CASH',
-        date: data.date ? new Date(data.date) : new Date(),
-        createdById: userId,
-      },
-      include: {
-        category: true,
-        recipient: {
-          include: { contact: true },
+    const expense = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.expense.create({
+        data: {
+          amount: data.amount,
+          categoryId: data.categoryId,
+          description: data.description,
+          recipientId: recipientId,
+          method: data.paymentMethod || 'CASH',
+          date: data.date ? new Date(data.date) : new Date(),
+          createdById: userId,
         },
-      },
-    });
-
-    // Ledger Entry for Expense
-    try {
-      const creditAccountId =
-        data.paymentAccountId ||
-        (await this.ledgerService.getSystemAccount('CASH')).id;
-      let debitAccountId: number | null = null;
-
-      // General category expense account
-      let expenseAccount = await this.prisma.ledgerAccount.findFirst({
-        where: { name: `Expense Category: ${expense.category.name}` },
-      });
-      if (!expenseAccount) {
-        expenseAccount = await this.prisma.ledgerAccount.create({
-          data: {
-            name: `Expense Category: ${expense.category.name}`,
-            type: 'EXPENSE',
-            subType: 'GENERAL_EXPENSE',
+        include: {
+          category: true,
+          recipient: {
+            include: { contact: true },
           },
-        });
-      }
-      debitAccountId = expenseAccount.id;
-
-      await this.ledgerService.recordDoubleEntry({
-        transactionId: `EXPENSE-${expense.id}`,
-        sourceType: 'EXPENSE',
-        sourceId: expense.id,
-        date: expense.date,
-        debitAccountId,
-        creditAccountId: creditAccountId,
-        amount: Number(expense.amount),
-        note:
-          expense.description ||
-          `Expense of ${expense.amount} under ${expense.category.name}`,
+        },
       });
-    } catch (err) {
-      console.error(
-        `Failed to record ledger entries for Expense #${expense.id}: ${err.message}`,
-      );
-    }
+
+      // Ledger entry in the same transaction [BE-12]
+      await this.writeExpenseLedger(tx, created, data.paymentAccountId);
+      return created;
+    });
 
     return expense;
   }
@@ -149,13 +115,79 @@ export class ExpensesService {
   }
 
   async findOne(id: number) {
-    return this.prisma.expense.findUnique({
+    const expense = await this.prisma.expense.findUnique({
       where: { id },
       include: {
         category: true,
         recipient: true,
       },
     });
+    if (!expense) return expense;
+    // Expose the account it was paid from so edit forms can preload it [EXP-01]
+    return {
+      ...expense,
+      paymentAccountId: await this.findExpensePaymentAccountId(id),
+    };
+  }
+
+  /** The account an expense was paid from = the account on its ledger credit entry. */
+  private async findExpensePaymentAccountId(
+    expenseId: number,
+    db: Prisma.TransactionClient | PrismaService = this.prisma,
+  ): Promise<number | null> {
+    const entry = await db.ledgerEntry.findFirst({
+      where: { sourceType: 'EXPENSE', sourceId: expenseId, credit: { gt: 0 } },
+      select: { accountId: true },
+    });
+    return entry?.accountId ?? null;
+  }
+
+  /**
+   * Debit the expense-category account, credit the account it was paid from (Cash if none).
+   * Runs inside the caller's transaction; errors propagate. [BE-12]
+   */
+  private async writeExpenseLedger(
+    tx: Prisma.TransactionClient,
+    expense: {
+      id: number;
+      date: Date;
+      amount: Prisma.Decimal;
+      description: string | null;
+      category: { name: string };
+    },
+    paymentAccountId?: number | null,
+  ) {
+    const creditAccountId =
+      paymentAccountId ||
+      (await this.ledgerService.getSystemAccount('CASH', tx)).id;
+    const accountName = `Expense Category: ${expense.category.name}`;
+    let expenseAccount = await tx.ledgerAccount.findFirst({
+      where: { name: accountName },
+    });
+    if (!expenseAccount) {
+      expenseAccount = await tx.ledgerAccount.create({
+        data: {
+          name: accountName,
+          type: 'EXPENSE',
+          subType: 'GENERAL_EXPENSE',
+        },
+      });
+    }
+    await this.ledgerService.recordDoubleEntry(
+      {
+        transactionId: `EXPENSE-${expense.id}`,
+        sourceType: 'EXPENSE',
+        sourceId: expense.id,
+        date: expense.date,
+        debitAccountId: expenseAccount.id,
+        creditAccountId,
+        amount: Number(expense.amount),
+        note:
+          expense.description ||
+          `Expense of ${expense.amount} under ${expense.category.name}`,
+      },
+      tx,
+    );
   }
 
   async updateExpense(id: number, data: any, userId?: number) {
@@ -199,56 +231,29 @@ export class ExpensesService {
       (key) => updateData[key] === undefined && delete updateData[key],
     );
 
-    const updated = await this.prisma.expense.update({
-      where: { id },
-      data: updateData,
-      include: {
-        category: true,
-        recipient: {
-          include: { contact: true },
-        },
-      },
-    });
-
-    // Ledger update (Delete old and write new)
-    try {
-      await this.ledgerService.deleteEntriesForSource('EXPENSE', id);
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Keep the account it was paid from unless the client sends a new one. The expense row
+      // doesn't store the account; it lives on the ledger credit entry. [EXP-01]
       const creditAccountId =
-        data.paymentAccountId ||
-        (await this.ledgerService.getSystemAccount('CASH')).id;
-      let debitAccountId: number | null = null;
+        data.paymentAccountId ??
+        (await this.findExpensePaymentAccountId(id, tx));
 
-      let expenseAccount = await this.prisma.ledgerAccount.findFirst({
-        where: { name: `Expense Category: ${updated.category.name}` },
-      });
-      if (!expenseAccount) {
-        expenseAccount = await this.prisma.ledgerAccount.create({
-          data: {
-            name: `Expense Category: ${updated.category.name}`,
-            type: 'EXPENSE',
-            subType: 'GENERAL_EXPENSE',
+      const result = await tx.expense.update({
+        where: { id },
+        data: updateData,
+        include: {
+          category: true,
+          recipient: {
+            include: { contact: true },
           },
-        });
-      }
-      debitAccountId = expenseAccount.id;
-
-      await this.ledgerService.recordDoubleEntry({
-        transactionId: `EXPENSE-${updated.id}`,
-        sourceType: 'EXPENSE',
-        sourceId: updated.id,
-        date: updated.date,
-        debitAccountId,
-        creditAccountId: creditAccountId,
-        amount: Number(updated.amount),
-        note:
-          updated.description ||
-          `Expense of ${updated.amount} under ${updated.category.name}`,
+        },
       });
-    } catch (err) {
-      console.error(
-        `Failed to update ledger entries for Expense #${id}: ${err.message}`,
-      );
-    }
+
+      // Ledger: rewrite in the same transaction [BE-12]
+      await this.ledgerService.deleteEntriesForSource('EXPENSE', id, tx);
+      await this.writeExpenseLedger(tx, result, creditAccountId);
+      return result;
+    });
 
     return updated;
   }
@@ -264,17 +269,11 @@ export class ExpensesService {
     // If deleted, record is gone.
     // I'll just keep standard delete and maybe log it if AuditService was used here (it's not injected yet).
     // Since AuditService isn't injected, I'll just ignore userId for remove unless I switch to soft delete.
-    const deleted = await this.prisma.expense.delete({
-      where: { id },
+    const deleted = await this.prisma.$transaction(async (tx) => {
+      // Ledger first: if the expense is in a closed books period this throws and nothing is deleted [BE-12]
+      await this.ledgerService.deleteEntriesForSource('EXPENSE', id, tx);
+      return tx.expense.delete({ where: { id } });
     });
-
-    try {
-      await this.ledgerService.deleteEntriesForSource('EXPENSE', id);
-    } catch (err) {
-      console.error(
-        `Failed to delete ledger entries for Expense #${id}: ${err.message}`,
-      );
-    }
 
     return deleted;
   }
