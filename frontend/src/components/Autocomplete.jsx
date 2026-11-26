@@ -3,15 +3,15 @@ import { api } from '../api';
 import { useQuery } from '@tanstack/react-query';
 import { isEstimateCategoryOrProduct, isDoorFrameProduct } from '../utils/productEstimateHelpers';
 
-export default function Autocomplete({ 
-  label, 
-  value, 
-  onChange, 
-  onSelect, 
+export default function Autocomplete({
+  label,
+  value,
+  onChange,
+  onSelect,
   onBlur,
   error,
-  endpoint, 
-  placeholder, 
+  endpoint,
+  placeholder,
   displayKey = 'name',
   subDisplayKey,
   onCreate,
@@ -57,7 +57,7 @@ export default function Autocomplete({
   // Mobile-friendly auto-focus with delay and scroll
   useEffect(() => {
     if (autoFocus && inputRef.current) {
-        inputRef.current.focus();
+      inputRef.current.focus();
     }
   }, [autoFocus]);
 
@@ -108,11 +108,10 @@ export default function Autocomplete({
         autoComplete="off"
         autoCorrect="off"
         spellCheck="false"
-        className={`w-full px-3 py-2 rounded-lg border transition-all text-sm ${
-           error 
-             ? 'border-red-600 bg-red-100 text-red-900 focus:ring-2 focus:ring-red-500/20'
-             : 'border-gray-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
-        } ${className || ''}`}
+        className={`w-full px-3 py-2 rounded-lg border transition-all text-sm ${error
+            ? 'border-red-600 bg-red-100 text-red-900 focus:ring-2 focus:ring-red-500/20'
+            : 'border-gray-400 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500'
+          } ${className || ''}`}
         placeholder={placeholder}
         value={query}
         onChange={handleChange}
@@ -120,20 +119,20 @@ export default function Autocomplete({
         onFocus={() => setIsOpen(true)}
         onBlur={onBlur}
       />
-      
+
       {showDropdown && (
         <ul className="absolute z-50 w-full mt-1 bg-white rounded-lg shadow-xl border border-gray-200 max-h-64 overflow-auto py-1 text-sm divide-y divide-gray-100">
           {showCreateOption && (
-             <li
+            <li
               className="px-4 py-3 hover:bg-blue-50 cursor-pointer transition-colors text-blue-600 font-medium border-b border-gray-100 mb-1 min-h-[44px] flex items-center"
               onPointerDown={(e) => {
-                  e.preventDefault(); 
-                  setIsOpen(false);
-                  onCreate(query);
+                e.preventDefault();
+                setIsOpen(false);
+                onCreate(query);
               }}
               onClick={() => {
-                  setIsOpen(false);
-                  onCreate(query);
+                setIsOpen(false);
+                onCreate(query);
               }}
             >
               + Create "{query}"
@@ -159,11 +158,10 @@ export default function Autocomplete({
             return (
               <li
                 key={item.id}
-                className={`px-4 py-2.5 md:py-2.5 cursor-pointer transition-colors min-h-[44px] flex flex-col justify-center ${
-                  isEstimate
+                className={`px-4 py-2.5 md:py-2.5 cursor-pointer transition-colors min-h-[44px] flex flex-col justify-center ${isEstimate
                     ? 'bg-amber-50/80 hover:bg-amber-100/90 border-l-4 border-l-amber-500'
                     : 'hover:bg-blue-50'
-                }`}
+                  }`}
                 onPointerDown={(e) => { e.preventDefault(); handleSelect(item); }}
                 onClick={() => handleSelect(item)}
               >

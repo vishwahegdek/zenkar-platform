@@ -14,543 +14,541 @@ import PaymentMethodSelector from '../components/PaymentMethodSelector';
 import OrderItemsTable from '../components/OrderItemsTable';
 
 export default function QuickSale() {
-  const navigate = useNavigate();
-  const queryClient = useQueryClient();
-  const [isSaving, setIsSaving] = useState(false);
-  // One key per sale: a double-tap or retry can't create a second order [ORD-03]
-  const idempotencyKeyRef = useRef(newIdempotencyKey());
+    const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const [isSaving, setIsSaving] = useState(false);
+    // One key per sale: a double-tap or retry can't create a second order [ORD-03]
+    const idempotencyKeyRef = useRef(newIdempotencyKey());
 
-  // Default to Walk-In, but allow changing
-  // We don't have the ID yet, backend will handle "Walk-In" creation if name matches or we can just send name
-  // Default to Walk-In, but allow changing
-  // We don't have the ID yet, backend will handle "Walk-In" creation if name matches or we can just send name
-  const [customer, setCustomer] = useState({ name: 'Walk-In', id: null, phone: '' });
-  
-  const [items, setItems] = useState([
-    { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }
-  ]);
-  
-  const [paymentMethod, setPaymentMethod] = useState('Paid');
-  const [paymentAccountId, setPaymentAccountId] = useState(null);
-  const [customPayments, setCustomPayments] = useState([{ accountId: null, amount: '' }]);
-  const [internalNotes, setInternalNotes] = useState('');
+    // Default to Walk-In, but allow changing
+    // We don't have the ID yet, backend will handle "Walk-In" creation if name matches or we can just send name
+    // Default to Walk-In, but allow changing
+    // We don't have the ID yet, backend will handle "Walk-In" creation if name matches or we can just send name
+    const [customer, setCustomer] = useState({ name: 'Walk-In', id: null, phone: '' });
 
-  // Validation State
-  const [invalidItems, setInvalidItems] = useState([]); // indices of invalid rows
-  const [isCustomerInvalid, setIsCustomerInvalid] = useState(false);
-  const itemRefs = useRef([]); // To scroll to invalid items
-  const customerRef = useRef(null);
+    const [items, setItems] = useState([
+        { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }
+    ]);
 
-  // Customer Modal State
-  const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
-  const [isContactModalOpen, setIsContactModalOpen] = useState(false); // New: Contact Edit
-  const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false); // New: Local Edit
-  const [tempCustomerName, setTempCustomerName] = useState('');
+    const [paymentMethod, setPaymentMethod] = useState('Paid');
+    const [paymentAccountId, setPaymentAccountId] = useState(null);
+    const [customPayments, setCustomPayments] = useState([{ accountId: null, amount: '' }]);
+    const [internalNotes, setInternalNotes] = useState('');
 
-  // Modal State for Product Creation
-  const [isProductModalOpen, setIsProductModalOpen] = useState(false);
-  const [tempProductName, setTempProductName] = useState('');
-  const [activeProductRowIndex, setActiveProductRowIndex] = useState(null);
-  const activeProductRowIndexRef = useRef(null);
+    // Validation State
+    const [invalidItems, setInvalidItems] = useState([]); // indices of invalid rows
+    const [isCustomerInvalid, setIsCustomerInvalid] = useState(false);
+    const itemRefs = useRef([]); // To scroll to invalid items
+    const customerRef = useRef(null);
 
-  // Check hatch for modal
-  // Check hatch for modal
-  useEffect(() => {
-     const handleHashChange = () => {
-         setIsProductModalOpen(window.location.hash === '#new-product');
-         setIsCustomerModalOpen(window.location.hash === '#new-customer');
-     };
-     
-     // Initial check
-     handleHashChange();
-     window.addEventListener('hashchange', handleHashChange);
-     return () => window.removeEventListener('hashchange', handleHashChange);
-  }, []);
+    // Customer Modal State
+    const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
+    const [isContactModalOpen, setIsContactModalOpen] = useState(false); // New: Contact Edit
+    const [isEditCustomerModalOpen, setIsEditCustomerModalOpen] = useState(false); // New: Local Edit
+    const [tempCustomerName, setTempCustomerName] = useState('');
 
-  const calculateTotal = () => {
-    return items.reduce((sum, item) => sum + (Number(item.lineTotal) || 0), 0);
-  };
+    // Modal State for Product Creation
+    const [isProductModalOpen, setIsProductModalOpen] = useState(false);
+    const [tempProductName, setTempProductName] = useState('');
+    const [activeProductRowIndex, setActiveProductRowIndex] = useState(null);
+    const activeProductRowIndexRef = useRef(null);
 
-  const handleItemChange = (index, field, val) => {
-    setItems(prev => {
-      const newItems = [...prev];
-      if (!newItems[index]) return prev;
-      const item = { ...newItems[index], [field]: val };
-      
-      // Auto calc total
-      if (field === 'quantity' || field === 'unitPrice') {
-        item.lineTotal = Number(item.quantity || 0) * Number(item.unitPrice || 0);
-      }
-
-      newItems[index] = item;
-      return newItems;
-    });
-    
-    // Clear invalid status if user is editing
-    if (invalidItems.includes(index)) {
-      setInvalidItems(prev => prev.filter(i => i !== index));
-    }
-  };
-
-  const handleChangeProduct = (index) => {
-    setItems(prev => {
-      const newItems = [...prev];
-      if (!newItems[index]) return prev;
-      newItems[index] = {
-        ...newItems[index],
-        productId: null,
-        productName: '',
-        unitPrice: 0,
-        lineTotal: 0,
-        product: null,
-        estimateData: null,
-        savedEstimateId: null,
-      };
-      return newItems;
-    });
-    setInvalidItems(prev => prev.filter(i => i !== index));
-  };
-
-  const handleProductSelect = (index, product) => {
-    if (!product) return;
-    const effectivePrice = product.estimateData?.quotedAmount
-      ? Number(product.estimateData.quotedAmount)
-      : Number(product.defaultUnitPrice || 0);
-
-    setItems(prev => {
-      const newItems = [...prev];
-      const currentItem = newItems[index] || {};
-      const qty = Number(currentItem.quantity) > 0 ? Number(currentItem.quantity) : 1;
-
-      newItems[index] = {
-        ...currentItem,
-        productId: product.id,
-        productName: product.name,
-        product: product,
-        quantity: qty,
-        unitPrice: effectivePrice,
-        lineTotal: qty * effectivePrice,
-        estimateData: product.estimateData || currentItem.estimateData || null,
-        savedEstimateId: product.savedEstimateId || currentItem.savedEstimateId || null,
-      };
-      return newItems;
-    });
-
-    // Clear invalid status when product is selected
-    setInvalidItems(prev => prev.filter(i => i !== index));
-  };
-
-  const addItem = () => {
-    setItems(prev => [...prev, { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }]);
-  };
-
-  const removeItem = (index) => {
-    setItems(prev => {
-      if (prev.length === 1) return prev;
-      return prev.filter((_, i) => i !== index);
-    });
-    setInvalidItems(prev => prev.filter(i => i !== index).map(i => (i > index ? i - 1 : i)));
-  };
-
-  const handleSave = async (options = {}) => {
-    // 1. Validate Customer
-    if (!customer.name) {
-       setIsCustomerInvalid(true);
-       toast.error("Customer name is required");
-       if (customerRef.current) {
-           customerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
-       }
-       return;
-    }
-    
-    // 2. Validate All Items (Strict - no empty rows allowed if they are visible)
-    const newInvalidItems = [];
-    items.forEach((item, index) => {
-        const isNameEmpty = !item.productName;
-        const isIdMissing = item.productName && !item.productId; // Typed but not selected
-        const isQtyInvalid = Number(item.quantity) <= 0;
-        
-        if (isNameEmpty || isIdMissing || isQtyInvalid) {
-            newInvalidItems.push(index);
-        }
-    });
-
-    if (newInvalidItems.length > 0) {
-        setInvalidItems(newInvalidItems);
-        toast.error("Please fill in all mandatory fields (Product, Quantity) for all items.");
-        
-        // Scroll to first invalid item
-        const firstInvalidIndex = newInvalidItems[0];
-        if (itemRefs.current[firstInvalidIndex]) {
-            itemRefs.current[firstInvalidIndex].scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-        return;
-    }
-    
-    // items is now guaranteed valid
-    const validItems = items;
-
-    // 3. Validate Payment Account
-    if (paymentMethod === 'Paid' && !paymentAccountId) {
-        return toast.error("Please explicitly select a payment method (Cash or Bank).");
-    }
-    if (paymentMethod === 'Custom') {
-        const invalidCustom = customPayments.find(p => !p.accountId || !p.amount);
-        if (invalidCustom) {
-            return toast.error("Please select an account and enter an amount for all split payments.");
-        }
-    }
-
-    setIsSaving(true);
-    try {
-        const payload = {
-            customerId: customer.id || 0, // 0 triggers implicit creation if name != Walk-In
-            customerName: customer.name,
-            customerPhone: customer.phone, 
-            contactId: customer.contactId, 
-            isQuickSale: true,
-            status: paymentMethod === 'Due' ? 'delivered' : 'closed', 
-            orderDate: new Date().toISOString(),
-            totalAmount: calculateTotal(),
-            payments: paymentMethod === 'Due' ? [] 
-                    : paymentMethod === 'Custom' ? customPayments.map(p => ({ ...p, amount: Number(p.amount) }))
-                    : [{ amount: calculateTotal(), accountId: paymentAccountId }],
-            
-            advanceAmount: 0, 
-            paymentMethod: paymentMethod === 'Custom' ? 'Split' : 'Paid',
-            notes: internalNotes,
-            items: validItems.map(i => ({
-                ...i,
-                quantity: Number(i.quantity),
-                unitPrice: Number(i.unitPrice),
-                lineTotal: Number(i.lineTotal)
-            })),
-            ...options
+    // Check hatch for modal
+    // Check hatch for modal
+    useEffect(() => {
+        const handleHashChange = () => {
+            setIsProductModalOpen(window.location.hash === '#new-product');
+            setIsCustomerModalOpen(window.location.hash === '#new-customer');
         };
 
-        console.log("Starting Quick Sale Save...", payload);
-        const result = await api.post('/orders', payload, {
+        // Initial check
+        handleHashChange();
+        window.addEventListener('hashchange', handleHashChange);
+        return () => window.removeEventListener('hashchange', handleHashChange);
+    }, []);
+
+    const calculateTotal = () => {
+        return items.reduce((sum, item) => sum + (Number(item.lineTotal) || 0), 0);
+    };
+
+    const handleItemChange = (index, field, val) => {
+        setItems(prev => {
+            const newItems = [...prev];
+            if (!newItems[index]) return prev;
+            const item = { ...newItems[index], [field]: val };
+
+            // Auto calc total
+            if (field === 'quantity' || field === 'unitPrice') {
+                item.lineTotal = Number(item.quantity || 0) * Number(item.unitPrice || 0);
+            }
+
+            newItems[index] = item;
+            return newItems;
+        });
+
+        // Clear invalid status if user is editing
+        if (invalidItems.includes(index)) {
+            setInvalidItems(prev => prev.filter(i => i !== index));
+        }
+    };
+
+    const handleChangeProduct = (index) => {
+        setItems(prev => {
+            const newItems = [...prev];
+            if (!newItems[index]) return prev;
+            newItems[index] = {
+                ...newItems[index],
+                productId: null,
+                productName: '',
+                unitPrice: 0,
+                lineTotal: 0,
+                product: null,
+                estimateData: null,
+                savedEstimateId: null,
+            };
+            return newItems;
+        });
+        setInvalidItems(prev => prev.filter(i => i !== index));
+    };
+
+    const handleProductSelect = (index, product) => {
+        if (!product) return;
+        const effectivePrice = product.estimateData?.quotedAmount
+            ? Number(product.estimateData.quotedAmount)
+            : Number(product.defaultUnitPrice || 0);
+
+        setItems(prev => {
+            const newItems = [...prev];
+            const currentItem = newItems[index] || {};
+            const qty = Number(currentItem.quantity) > 0 ? Number(currentItem.quantity) : 1;
+
+            newItems[index] = {
+                ...currentItem,
+                productId: product.id,
+                productName: product.name,
+                product: product,
+                quantity: qty,
+                unitPrice: effectivePrice,
+                lineTotal: qty * effectivePrice,
+                estimateData: product.estimateData || currentItem.estimateData || null,
+                savedEstimateId: product.savedEstimateId || currentItem.savedEstimateId || null,
+            };
+            return newItems;
+        });
+
+        // Clear invalid status when product is selected
+        setInvalidItems(prev => prev.filter(i => i !== index));
+    };
+
+    const addItem = () => {
+        setItems(prev => [...prev, { productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }]);
+    };
+
+    const removeItem = (index) => {
+        setItems(prev => {
+            if (prev.length === 1) return prev;
+            return prev.filter((_, i) => i !== index);
+        });
+        setInvalidItems(prev => prev.filter(i => i !== index).map(i => (i > index ? i - 1 : i)));
+    };
+
+    const handleSave = async (options = {}) => {
+        // 1. Validate Customer
+        if (!customer.name) {
+            setIsCustomerInvalid(true);
+            toast.error("Customer name is required");
+            if (customerRef.current) {
+                customerRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+        }
+
+        // 2. Validate All Items (Strict - no empty rows allowed if they are visible)
+        const newInvalidItems = [];
+        items.forEach((item, index) => {
+            const isNameEmpty = !item.productName;
+            const isIdMissing = item.productName && !item.productId; // Typed but not selected
+            const isQtyInvalid = Number(item.quantity) <= 0;
+
+            if (isNameEmpty || isIdMissing || isQtyInvalid) {
+                newInvalidItems.push(index);
+            }
+        });
+
+        if (newInvalidItems.length > 0) {
+            setInvalidItems(newInvalidItems);
+            toast.error("Please fill in all mandatory fields (Product, Quantity) for all items.");
+
+            // Scroll to first invalid item
+            const firstInvalidIndex = newInvalidItems[0];
+            if (itemRefs.current[firstInvalidIndex]) {
+                itemRefs.current[firstInvalidIndex].scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+            return;
+        }
+
+        // items is now guaranteed valid
+        const validItems = items;
+
+        // 3. Validate Payment Account
+        if (paymentMethod === 'Paid' && !paymentAccountId) {
+            return toast.error("Please explicitly select a payment method (Cash or Bank).");
+        }
+        if (paymentMethod === 'Custom') {
+            const invalidCustom = customPayments.find(p => !p.accountId || !p.amount);
+            if (invalidCustom) {
+                return toast.error("Please select an account and enter an amount for all split payments.");
+            }
+        }
+
+        setIsSaving(true);
+        try {
+            const payload = {
+                customerId: customer.id || 0, // 0 triggers implicit creation if name != Walk-In
+                customerName: customer.name,
+                customerPhone: customer.phone,
+                contactId: customer.contactId,
+                isQuickSale: true,
+                status: paymentMethod === 'Due' ? 'delivered' : 'closed',
+                orderDate: new Date().toISOString(),
+                totalAmount: calculateTotal(),
+                payments: paymentMethod === 'Due' ? []
+                    : paymentMethod === 'Custom' ? customPayments.map(p => ({ ...p, amount: Number(p.amount) }))
+                        : [{ amount: calculateTotal(), accountId: paymentAccountId }],
+
+                advanceAmount: 0,
+                paymentMethod: paymentMethod === 'Custom' ? 'Split' : 'Paid',
+                notes: internalNotes,
+                items: validItems.map(i => ({
+                    ...i,
+                    quantity: Number(i.quantity),
+                    unitPrice: Number(i.unitPrice),
+                    lineTotal: Number(i.lineTotal)
+                })),
+                ...options
+            };
+
+            console.log("Starting Quick Sale Save...", payload);
+            const result = await api.post('/orders', payload, {
                 headers: { 'Idempotency-Key': idempotencyKeyRef.current },
             });
-        console.log("API Success:", result);
-        
-        toast.success('Quick Sale Completed!');
-        await queryClient.invalidateQueries(['orders']);
-        navigate('/orders?view=history');
-    } catch (err) {
-        console.error("Save Failed:", err);
-        
+            console.log("API Success:", result);
 
-        toast.error('Failed to complete sale: ' + (err.response?.data?.message || err.message));
-    } finally {
-        setIsSaving(false);
-    }
-  };
+            toast.success('Quick Sale Completed!');
+            await queryClient.invalidateQueries(['orders']);
+            navigate('/orders?view=history');
+        } catch (err) {
+            console.error("Save Failed:", err);
 
-  return (
-    <div className="max-w-4xl mx-auto pb-24 md:pb-6">
-      <div className="flex justify-between items-center p-4 md:p-6 bg-white md:bg-transparent">
-         <div></div> {/* Empty placeholder for flex justify-between if button is on right */}
-         <button 
-           onClick={() => handleSave()}
-           disabled={isSaving}
-           className="hidden md:block bg-green-600 text-white px-6 py-2 rounded-full font-bold hover:bg-green-700 shadow-lg disabled:opacity-50 transform transition active:scale-95"
-         >
-           {isSaving ? 'Processing...' : 'Complete Sale (₹' + calculateTotal().toLocaleString() + ')'}
-         </button>
-      </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-         {/* Customer Section */}
-         <div 
-            ref={customerRef}
-            className={`md:col-span-3 bg-white px-4 py-3 rounded-xl shadow-sm border transition-colors ${
-                isCustomerInvalid ? 'border-red-500 bg-red-50' : 'border-gray-100'
-            }`}
-        >
-            {customer.name ? (
-               <div className="flex items-center justify-between">
-                   <div className="flex items-center gap-2 overflow-hidden">
-                       <span className="font-bold text-gray-900 truncate">{customer.name}</span>
-                       <span className="text-sm text-gray-500 truncate mobile:hidden">{customer.phone}</span>
-                       {customer.name === 'Walk-In' && <span className="text-[10px] bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded-full font-medium">Default</span>}
-                   </div>
+            toast.error('Failed to complete sale: ' + (err.response?.data?.message || err.message));
+        } finally {
+            setIsSaving(false);
+        }
+    };
 
-                   <div className="flex gap-2 ml-2">
-                       <button 
-                         onClick={() => {
-                             if (customer.contactId) {
-                                 setIsContactModalOpen(true);
-                             } else {
-                                 setIsEditCustomerModalOpen(true);
-                             }
-                         }}
-                         className="text-xs text-green-600 font-bold hover:underline"
-                       >
-                         EDIT
-                       </button>
-                       <button 
-                         onClick={() => setCustomer({ name: '', id: null, contactId: null, phone: '' })}
-                         className="text-xs text-blue-600 font-bold hover:underline"
-                       >
-                         CHANGE
-                       </button>
-                   </div>
-               </div>
-            ) : (
-                 <SmartSelector 
-                     label="Search Customer..."
-                     type="customer"
-                     autoFocus={true}
-                     initialValue={customer.name === 'Walk-In' ? '' : customer.name}
-                      onSelect={(cust) => {
-                          if (cust.source === 'new') {
-                              setTempCustomerName(cust.name);
-                              window.location.hash = 'new-customer';
-                              setIsCustomerModalOpen(true);
-                          } else {
-                              setCustomer({ 
-                                  name: cust.name, 
-                                  id: cust.id, 
-                                  contactId: cust.contactId, 
-                                  phone: cust.phone,
-                                  source: cust.source
-                              });
-                              setIsCustomerInvalid(false);
-                          }
-                      }}
-                 />
-            )}
-         </div>
+    return (
+        <div className="max-w-4xl mx-auto pb-24 md:pb-6">
+            <div className="flex justify-between items-center p-4 md:p-6 bg-white md:bg-transparent">
+                <div></div> {/* Empty placeholder for flex justify-between if button is on right */}
+                <button
+                    onClick={() => handleSave()}
+                    disabled={isSaving}
+                    className="hidden md:block bg-green-600 text-white px-6 py-2 rounded-full font-bold hover:bg-green-700 shadow-lg disabled:opacity-50 transform transition active:scale-95"
+                >
+                    {isSaving ? 'Processing...' : 'Complete Sale (₹' + calculateTotal().toLocaleString() + ')'}
+                </button>
+            </div>
 
-        {/* Items Section */}
-        <OrderItemsTable 
-            items={items}
-            handleItemChange={handleItemChange}
-            handleChangeProduct={handleChangeProduct}
-            handleProductSelect={handleProductSelect}
-            removeItem={removeItem}
-            addItem={addItem}
-            calculateTotal={calculateTotal}
-            setTempProductName={setTempProductName}
-            setActiveProductRowIndex={(idx) => {
-              setActiveProductRowIndex(idx);
-              activeProductRowIndexRef.current = idx;
-            }}
-            setIsProductModalOpen={setIsProductModalOpen}
-            isItemInvalid={(item, idx) => invalidItems.includes(idx)}
-            itemRefs={itemRefs}
-        />
-        
-        <div className="md:col-span-3 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                 <div>
-                    <label className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2 block">Payment Status</label>
-                    <div className="grid grid-cols-3 gap-2">
-                        {['Paid', 'Due', 'Custom'].map(method => (
-                            <button
-                                key={method}
-                                onClick={() => setPaymentMethod(method)}
-                                className={`px-4 py-2 rounded-lg border font-medium text-sm transition-all ${
-                                    paymentMethod === method 
-                                    ? 'bg-blue-600 text-white border-blue-600 shadow-md transform scale-105' 
-                                    : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:bg-blue-50'
-                                }`}
-                            >
-                                {method}
-                            </button>
-                        ))}
-                    </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                {/* Customer Section */}
+                <div
+                    ref={customerRef}
+                    className={`md:col-span-3 bg-white px-4 py-3 rounded-xl shadow-sm border transition-colors ${isCustomerInvalid ? 'border-red-500 bg-red-50' : 'border-gray-100'
+                        }`}
+                >
+                    {customer.name ? (
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-2 overflow-hidden">
+                                <span className="font-bold text-gray-900 truncate">{customer.name}</span>
+                                <span className="text-sm text-gray-500 truncate mobile:hidden">{customer.phone}</span>
+                                {customer.name === 'Walk-In' && <span className="text-[10px] bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded-full font-medium">Default</span>}
+                            </div>
 
-                    {paymentMethod === 'Paid' && (
-                        <div className="mt-4">
-                            <PaymentMethodSelector value={paymentAccountId} onChange={setPaymentAccountId} />
-                        </div>
-                    )}
-
-                    {paymentMethod === 'Custom' && (
-                        <div className="mt-4 space-y-4">
-                            {customPayments.map((p, idx) => (
-                                <div key={idx} className="flex flex-col gap-2 pb-4 border-b-2 border-gray-900">
-                                    <PaymentMethodSelector 
-                                        label={`Payment ${idx + 1}`}
-                                        value={p.accountId} 
-                                        onChange={(val) => {
-                                            const newP = [...customPayments];
-                                            newP[idx].accountId = val;
-                                            setCustomPayments(newP);
-                                        }} 
-                                    />
-                                    <div className="flex gap-2">
-                                        <input 
-                                            type="number" 
-                                            className="input-field w-full text-sm font-bold" 
-                                            placeholder="Amount"
-                                            value={p.amount}
-                                            onChange={e => {
-                                                const newP = [...customPayments];
-                                                newP[idx].amount = e.target.value;
-                                                setCustomPayments(newP);
-                                            }}
-                                        />
-                                    {idx > 0 && (
-                                        <button 
-                                            onClick={() => setCustomPayments(customPayments.filter((_, i) => i !== idx))}
-                                            className="text-red-500 hover:text-red-700 px-3 bg-red-50 hover:bg-red-100 rounded-lg transition-colors font-bold"
-                                            title="Remove Split"
-                                        >
-                                            ×
-                                        </button>
-                                    )}
-                                    </div>
-                                </div>
-                            ))}
-                            <div className="flex flex-col gap-3 pt-2">
-                                <div className="flex justify-end text-sm">
-                                    <span className={
-                                        calculateTotal() - customPayments.reduce((s, p) => s + Number(p.amount), 0) !== 0 
-                                        ? "text-red-600 font-bold bg-red-50 px-3 py-1.5 rounded-lg border border-red-100" : "text-green-600 font-bold bg-green-50 px-3 py-1.5 rounded-lg border border-green-100"
-                                    }>
-                                        Remaining: {(calculateTotal() - customPayments.reduce((s, p) => s + Number(p.amount), 0)).toLocaleString()}
-                                    </span>
-                                </div>
-                                <button 
-                                    onClick={() => setCustomPayments([...customPayments, { accountId: null, amount: '' }])}
-                                    className="w-full py-3 text-center text-sm font-bold text-blue-700 bg-blue-50/50 hover:bg-blue-100 border-2 border-dashed border-blue-200 rounded-xl transition-colors uppercase tracking-wide"
+                            <div className="flex gap-2 ml-2">
+                                <button
+                                    onClick={() => {
+                                        if (customer.contactId) {
+                                            setIsContactModalOpen(true);
+                                        } else {
+                                            setIsEditCustomerModalOpen(true);
+                                        }
+                                    }}
+                                    className="text-xs text-green-600 font-bold hover:underline"
                                 >
-                                    + Add Another Split
+                                    EDIT
+                                </button>
+                                <button
+                                    onClick={() => setCustomer({ name: '', id: null, contactId: null, phone: '' })}
+                                    className="text-xs text-blue-600 font-bold hover:underline"
+                                >
+                                    CHANGE
                                 </button>
                             </div>
                         </div>
+                    ) : (
+                        <SmartSelector
+                            label="Search Customer..."
+                            type="customer"
+                            autoFocus={true}
+                            initialValue={customer.name === 'Walk-In' ? '' : customer.name}
+                            onSelect={(cust) => {
+                                if (cust.source === 'new') {
+                                    setTempCustomerName(cust.name);
+                                    window.location.hash = 'new-customer';
+                                    setIsCustomerModalOpen(true);
+                                } else {
+                                    setCustomer({
+                                        name: cust.name,
+                                        id: cust.id,
+                                        contactId: cust.contactId,
+                                        phone: cust.phone,
+                                        source: cust.source
+                                    });
+                                    setIsCustomerInvalid(false);
+                                }
+                            }}
+                        />
                     )}
-                 </div>
-                 <div>
-                    <label className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2 block">Internal Notes</label>
-                    <textarea 
-                        className="input-field w-full h-24" 
-                        placeholder="Add note..."
-                        value={internalNotes}
-                        onChange={e => setInternalNotes(e.target.value)}
-                    ></textarea>
-                 </div>
+                </div>
+
+                {/* Items Section */}
+                <OrderItemsTable
+                    items={items}
+                    handleItemChange={handleItemChange}
+                    handleChangeProduct={handleChangeProduct}
+                    handleProductSelect={handleProductSelect}
+                    removeItem={removeItem}
+                    addItem={addItem}
+                    calculateTotal={calculateTotal}
+                    setTempProductName={setTempProductName}
+                    setActiveProductRowIndex={(idx) => {
+                        setActiveProductRowIndex(idx);
+                        activeProductRowIndexRef.current = idx;
+                    }}
+                    setIsProductModalOpen={setIsProductModalOpen}
+                    isItemInvalid={(item, idx) => invalidItems.includes(idx)}
+                    itemRefs={itemRefs}
+                />
+
+                <div className="md:col-span-3 bg-white p-6 rounded-xl shadow-sm border border-gray-100">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        <div>
+                            <label className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2 block">Payment Status</label>
+                            <div className="grid grid-cols-3 gap-2">
+                                {['Paid', 'Due', 'Custom'].map(method => (
+                                    <button
+                                        key={method}
+                                        onClick={() => setPaymentMethod(method)}
+                                        className={`px-4 py-2 rounded-lg border font-medium text-sm transition-all ${paymentMethod === method
+                                                ? 'bg-blue-600 text-white border-blue-600 shadow-md transform scale-105'
+                                                : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:bg-blue-50'
+                                            }`}
+                                    >
+                                        {method}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {paymentMethod === 'Paid' && (
+                                <div className="mt-4">
+                                    <PaymentMethodSelector value={paymentAccountId} onChange={setPaymentAccountId} />
+                                </div>
+                            )}
+
+                            {paymentMethod === 'Custom' && (
+                                <div className="mt-4 space-y-4">
+                                    {customPayments.map((p, idx) => (
+                                        <div key={idx} className="flex flex-col gap-2 pb-4 border-b-2 border-gray-900">
+                                            <PaymentMethodSelector
+                                                label={`Payment ${idx + 1}`}
+                                                value={p.accountId}
+                                                onChange={(val) => {
+                                                    const newP = [...customPayments];
+                                                    newP[idx].accountId = val;
+                                                    setCustomPayments(newP);
+                                                }}
+                                            />
+                                            <div className="flex gap-2">
+                                                <input
+                                                    type="number"
+                                                    className="input-field w-full text-sm font-bold"
+                                                    placeholder="Amount"
+                                                    value={p.amount}
+                                                    onChange={e => {
+                                                        const newP = [...customPayments];
+                                                        newP[idx].amount = e.target.value;
+                                                        setCustomPayments(newP);
+                                                    }}
+                                                />
+                                                {idx > 0 && (
+                                                    <button
+                                                        onClick={() => setCustomPayments(customPayments.filter((_, i) => i !== idx))}
+                                                        className="text-red-500 hover:text-red-700 px-3 bg-red-50 hover:bg-red-100 rounded-lg transition-colors font-bold"
+                                                        title="Remove Split"
+                                                    >
+                                                        ×
+                                                    </button>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                    <div className="flex flex-col gap-3 pt-2">
+                                        <div className="flex justify-end text-sm">
+                                            <span className={
+                                                calculateTotal() - customPayments.reduce((s, p) => s + Number(p.amount), 0) !== 0
+                                                    ? "text-red-600 font-bold bg-red-50 px-3 py-1.5 rounded-lg border border-red-100" : "text-green-600 font-bold bg-green-50 px-3 py-1.5 rounded-lg border border-green-100"
+                                            }>
+                                                Remaining: {(calculateTotal() - customPayments.reduce((s, p) => s + Number(p.amount), 0)).toLocaleString()}
+                                            </span>
+                                        </div>
+                                        <button
+                                            onClick={() => setCustomPayments([...customPayments, { accountId: null, amount: '' }])}
+                                            className="w-full py-3 text-center text-sm font-bold text-blue-700 bg-blue-50/50 hover:bg-blue-100 border-2 border-dashed border-blue-200 rounded-xl transition-colors uppercase tracking-wide"
+                                        >
+                                            + Add Another Split
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                        <div>
+                            <label className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-2 block">Internal Notes</label>
+                            <textarea
+                                className="input-field w-full h-24"
+                                placeholder="Add note..."
+                                value={internalNotes}
+                                onChange={e => setInternalNotes(e.target.value)}
+                            ></textarea>
+                        </div>
+                    </div>
+                </div>
             </div>
+
+            {/* Mobile FAB for Complete Sale */}
+            <button
+                onClick={() => handleSave()}
+                disabled={isSaving}
+                className="md:hidden fixed bottom-6 right-6 bg-green-600 text-white w-14 h-14 rounded-full flex items-center justify-center shadow-lg hover:bg-green-700 z-50 text-2xl disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+                {isSaving ? '...' : '✓'}
+            </button>
+
+            <Modal
+                isOpen={isProductModalOpen}
+                onClose={() => window.location.hash = ''}
+                title="Create New Product"
+            >
+                <ProductForm
+                    isModal={true}
+                    initialData={{ name: tempProductName }}
+                    onSuccess={(newProduct) => {
+                        const targetIndex = activeProductRowIndexRef.current ?? activeProductRowIndex;
+                        if (targetIndex !== null) {
+                            handleProductSelect(targetIndex, newProduct);
+                        }
+                        window.location.hash = '';
+                    }}
+                />
+            </Modal>
+
+            {/* Customer Modal */}
+            <Modal
+                isOpen={isCustomerModalOpen}
+                onClose={() => window.location.hash = ''}
+                title="Create New Customer"
+            >
+                <CustomerForm
+                    isModal={true}
+                    initialData={{ name: tempCustomerName }}
+                    onSuccess={(newCustomer) => {
+                        setCustomer({
+                            name: newCustomer.name,
+                            id: newCustomer.id, // now we have a real ID
+                            contactId: null,
+                            source: 'created'
+                        });
+                        setIsCustomerInvalid(false);
+                        window.location.hash = '';
+                    }}
+                />
+            </Modal>
+
+            {/* Local Customer Edit Modal */}
+            <Modal
+                isOpen={isEditCustomerModalOpen}
+                onClose={() => setIsEditCustomerModalOpen(false)}
+                title="Edit Customer"
+            >
+                <CustomerForm
+                    isModal={true}
+                    id={customer.id}
+                    onSuccess={(updatedCustomer) => {
+                        setCustomer({
+                            ...customer,
+                            name: updatedCustomer.name,
+                            phone: updatedCustomer.phone || customer.phone,
+                            contactId: updatedCustomer.contactId // Sync upgrade
+                        });
+                        setIsEditCustomerModalOpen(false);
+                    }}
+                />
+            </Modal>
+
+            {/* Linked Contact Edit Modal */}
+            <Modal
+                isOpen={isContactModalOpen}
+                onClose={() => setIsContactModalOpen(false)}
+                title="Edit Linked Contact"
+            >
+                <ContactForm
+                    isModal={true}
+                    initialData={{
+                        id: customer.contactId,
+                        name: customer.name,
+                        // Note: ContactForm creates/updates Contact. 
+                        // We might need to fetch full contact data? 
+                        // But for now name is usually enough to start, or we rely on ContactForm to fetch?
+                        // Wait, ContactForm logic uses `initialData` to populate form.
+                        // If we only have name/id, form will have missing phones?
+                        // QuickSale `customer` state might not have all phones?
+                        // Actually SmartSelector returns phone.
+                        // But to edit a Contact properly, we probably need full contact details.
+                        // Since ContactForm expects `initialData` to include `phones` array if editing.
+                        // If we pass partial data, it might overwrite phones with empty?
+                        // FIX: ContactForm should probably fetch data if ID is present but data is partial? 
+                        // Or we fetch here?
+                        // Easier: Let's assume for now we pass what we have. 
+                        // If critical, we should fetch contact details.
+                        // Given time constraints, I will rely on what we have (name, phone). 
+                        // Wait, ContactForm replaces `phones` based on `initialData`. 
+                        // If `initialData.phones` is missing, it falls back to `initialData.phone`.
+                        // SmartSelector provides `phone` (primary). 
+                        // So at least the primary phone is preserved. 
+                        phone: customer.phone
+                    }}
+                    onSuccess={(updatedContact) => {
+                        // Updated contact
+                        setCustomer({
+                            ...customer,
+                            name: updatedContact.name,
+                            phone: updatedContact.phones?.[0]?.value || updatedContact.phone || customer.phone
+                        });
+                        setIsContactModalOpen(false);
+                    }}
+                    onCancel={() => setIsContactModalOpen(false)}
+                />
+            </Modal>
         </div>
-      </div>
-
-      {/* Mobile FAB for Complete Sale */}
-      <button 
-        onClick={() => handleSave()}
-        disabled={isSaving}
-        className="md:hidden fixed bottom-6 right-6 bg-green-600 text-white w-14 h-14 rounded-full flex items-center justify-center shadow-lg hover:bg-green-700 z-50 text-2xl disabled:opacity-50 disabled:cursor-not-allowed"
-      >
-        {isSaving ? '...' : '✓'}
-      </button>
-
-      <Modal
-         isOpen={isProductModalOpen}
-         onClose={() => window.location.hash = ''}
-         title="Create New Product"
-      >
-         <ProductForm
-             isModal={true}
-             initialData={{ name: tempProductName }}
-             onSuccess={(newProduct) => {
-                 const targetIndex = activeProductRowIndexRef.current ?? activeProductRowIndex;
-                 if (targetIndex !== null) {
-                     handleProductSelect(targetIndex, newProduct);
-                 }
-                 window.location.hash = '';
-             }}
-         />
-      </Modal>
-
-      {/* Customer Modal */}
-      <Modal
-         isOpen={isCustomerModalOpen}
-         onClose={() => window.location.hash = ''}
-         title="Create New Customer"
-      >
-         <CustomerForm 
-             isModal={true}
-             initialData={{ name: tempCustomerName }}
-             onSuccess={(newCustomer) => {
-                 setCustomer({
-                    name: newCustomer.name, 
-                    id: newCustomer.id, // now we have a real ID
-                    contactId: null, 
-                    source: 'created'
-                 });
-                 setIsCustomerInvalid(false);
-                 window.location.hash = '';
-             }}
-         />
-      </Modal>
-
-      {/* Local Customer Edit Modal */}
-      <Modal
-         isOpen={isEditCustomerModalOpen}
-         onClose={() => setIsEditCustomerModalOpen(false)}
-         title="Edit Customer"
-      >
-         <CustomerForm 
-             isModal={true}
-             id={customer.id} 
-             onSuccess={(updatedCustomer) => {
-                 setCustomer({
-                    ...customer,
-                    name: updatedCustomer.name, 
-                    phone: updatedCustomer.phone || customer.phone,
-                    contactId: updatedCustomer.contactId // Sync upgrade
-                 });
-                 setIsEditCustomerModalOpen(false);
-             }}
-         />
-      </Modal>
-
-      {/* Linked Contact Edit Modal */}
-      <Modal
-         isOpen={isContactModalOpen}
-         onClose={() => setIsContactModalOpen(false)}
-         title="Edit Linked Contact"
-      >
-         <ContactForm 
-             isModal={true}
-             initialData={{ 
-                 id: customer.contactId, 
-                 name: customer.name, 
-                 // Note: ContactForm creates/updates Contact. 
-                 // We might need to fetch full contact data? 
-                 // But for now name is usually enough to start, or we rely on ContactForm to fetch?
-                 // Wait, ContactForm logic uses `initialData` to populate form.
-                 // If we only have name/id, form will have missing phones?
-                 // QuickSale `customer` state might not have all phones?
-                 // Actually SmartSelector returns phone.
-                 // But to edit a Contact properly, we probably need full contact details.
-                 // Since ContactForm expects `initialData` to include `phones` array if editing.
-                 // If we pass partial data, it might overwrite phones with empty?
-                 // FIX: ContactForm should probably fetch data if ID is present but data is partial? 
-                 // Or we fetch here?
-                 // Easier: Let's assume for now we pass what we have. 
-                 // If critical, we should fetch contact details.
-                 // Given time constraints, I will rely on what we have (name, phone). 
-                 // Wait, ContactForm replaces `phones` based on `initialData`. 
-                 // If `initialData.phones` is missing, it falls back to `initialData.phone`.
-                 // SmartSelector provides `phone` (primary). 
-                 // So at least the primary phone is preserved. 
-                 phone: customer.phone 
-             }}
-             onSuccess={(updatedContact) => {
-                 // Updated contact
-                 setCustomer({
-                    ...customer,
-                    name: updatedContact.name,
-                    phone: updatedContact.phones?.[0]?.value || updatedContact.phone || customer.phone
-                 });
-                 setIsContactModalOpen(false);
-             }}
-             onCancel={() => setIsContactModalOpen(false)}
-         />
-      </Modal>
-    </div>
-  );
+    );
 }

@@ -21,14 +21,14 @@ export default function OrderForm() {
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
-  
+
   // Local ID state to support seamless "New -> Edit" transition without remounting
   const [createdOrderId, setCreatedOrderId] = useState(null);
   const activeId = paramId || createdOrderId;
   const isEdit = Boolean(activeId);
 
 
-  
+
   // Customer Modal State
   const [isCustomerModalOpen, setIsCustomerModalOpen] = useState(false);
   const [tempCustomerName, setTempCustomerName] = useState('');
@@ -51,25 +51,25 @@ export default function OrderForm() {
   // Handle Hash Change for Modals
   useEffect(() => {
     const handleHashChange = () => {
-        setIsCustomerModalOpen(window.location.hash === '#new-customer');
-        setIsProductModalOpen(window.location.hash === '#new-product');
-        if (window.location.hash.startsWith('#estimate-')) {
-          const rowIdx = parseInt(window.location.hash.replace('#estimate-', ''), 10);
-          if (!isNaN(rowIdx)) {
-            setActiveEstimateRowIndex(rowIdx);
-            setIsEstimateModalOpen(true);
-          }
-        } else {
-          setIsEstimateModalOpen(false);
-          setActiveEstimateRowIndex(null);
+      setIsCustomerModalOpen(window.location.hash === '#new-customer');
+      setIsProductModalOpen(window.location.hash === '#new-product');
+      if (window.location.hash.startsWith('#estimate-')) {
+        const rowIdx = parseInt(window.location.hash.replace('#estimate-', ''), 10);
+        if (!isNaN(rowIdx)) {
+          setActiveEstimateRowIndex(rowIdx);
+          setIsEstimateModalOpen(true);
         }
+      } else {
+        setIsEstimateModalOpen(false);
+        setActiveEstimateRowIndex(null);
+      }
     };
     // Initial check
     handleHashChange();
     window.addEventListener('hashchange', handleHashChange);
     return () => window.removeEventListener('hashchange', handleHashChange);
   }, []);
-  
+
   // Ref to track if we have performed initial load from server
   const initialLoadDone = useRef(Boolean(location.state?.savedFormData));
 
@@ -127,7 +127,7 @@ export default function OrderForm() {
     // we already have the data in formData, so we might want to skip overwriting 
     // unless it's a fresh page load (paramId existed from start).
     const isFreshLoad = Boolean(paramId) && !initialLoadDone.current;
-    
+
     if (order && (isFreshLoad || !initialLoadDone.current)) {
       setFormData({
         customerId: order.customerId,
@@ -138,10 +138,10 @@ export default function OrderForm() {
         dueDate: order.dueDate ? order.dueDate.split('T')[0] : '',
         status: order.status,
         items: order.items.map(i => ({
-           ...i, 
-           quantity: Number(i.quantity), 
-           unitPrice: Number(i.unitPrice),
-           lineTotal: Number(i.lineTotal)
+          ...i,
+          quantity: Number(i.quantity),
+          unitPrice: Number(i.unitPrice),
+          lineTotal: Number(i.lineTotal)
         })),
         notes: order.notes || '',
         // advanceAmount is intentionally omitted during edits as it's a creation-time field
@@ -149,8 +149,8 @@ export default function OrderForm() {
       initialLoadDone.current = true;
     } else if (!isEdit && !initialLoadDone.current) {
       // Initialize with one empty row for new order if not already loaded with items
-      setFormData(prev => ({ 
-        ...prev, 
+      setFormData(prev => ({
+        ...prev,
         items: prev.items && prev.items.length > 0 ? prev.items : [{ productName: '', description: '', quantity: 1, unitPrice: 0, lineTotal: 0 }]
       }));
       initialLoadDone.current = true;
@@ -198,16 +198,16 @@ export default function OrderForm() {
   const saveOrder = async (data) => {
     // Allow 0 for contact-based creation
     if (data.customerId === null || data.customerId === undefined) {
-        return toast.error("Please select a customer before saving.");
+      return toast.error("Please select a customer before saving.");
     }
-    
+
     if (!isEdit && Number(data.advanceAmount) > 0 && !data.paymentAccountId) {
-        return toast.error("Please select a payment account for the advance amount.");
+      return toast.error("Please select a payment account for the advance amount.");
     }
     // Validate Product IDs (Strict Selection)
     const invalidProducts = data.items.filter(i => i.productName && !i.productId);
     if (invalidProducts.length > 0) {
-        return toast.error(`Please select a valid product from the list for: ${invalidProducts.map(i => i.productName).join(', ')}`);
+      return toast.error(`Please select a valid product from the list for: ${invalidProducts.map(i => i.productName).join(', ')}`);
     }
 
     const payload = {
@@ -220,8 +220,8 @@ export default function OrderForm() {
       dueDate: data.dueDate ? new Date(data.dueDate).toISOString() : null,
       status: data.status || 'confirmed',
       totalAmount: calculateTotal(),
-      ...( !isEdit ? { advanceAmount: Number(data.advanceAmount) || 0 } : {} ),
-      
+      ...(!isEdit ? { advanceAmount: Number(data.advanceAmount) || 0 } : {}),
+
       items: data.items
         .filter(i => i.productName) // Only include items with product selected or name entered
         .map(i => ({
@@ -240,9 +240,9 @@ export default function OrderForm() {
     try {
       let result;
       if (isEdit) {
-         result = await api.patch(`/orders/${activeId}`, payload);
+        result = await api.patch(`/orders/${activeId}`, payload);
       } else {
-         result = await api.post('/orders', payload, {
+        result = await api.post('/orders', payload, {
           headers: { 'Idempotency-Key': idempotencyKeyRef.current },
         });
       }
@@ -251,17 +251,17 @@ export default function OrderForm() {
       // Clear any hash fragment and navigate to orders list
       window.location.hash = '';
       navigate('/orders', { replace: true });
-      
+
     } catch (err) {
-       toast.error('Failed to save order: ' + err.message);
-       console.error(err);
+      toast.error('Failed to save order: ' + err.message);
+      console.error(err);
     } finally {
-       savingRef.current = false;
-       setIsSaving(false);
+      savingRef.current = false;
+      setIsSaving(false);
     }
   };
 
- 
+
 
   // Handlers
   const handleSubmit = (e) => {
@@ -283,7 +283,7 @@ export default function OrderForm() {
       const newItems = [...prev.items];
       if (!newItems[index]) return prev;
       const item = { ...newItems[index], [field]: val };
-      
+
       // Auto calc total
       if (field === 'quantity' || field === 'unitPrice') {
         item.lineTotal = Number(item.quantity || 0) * Number(item.unitPrice || 0);
@@ -398,110 +398,110 @@ export default function OrderForm() {
   return (
     <div className="max-w-5xl mx-auto pb-24 md:pb-6">
       <form onSubmit={handleSubmit} className="space-y-0 md:space-y-6">
-      <div className="hidden md:flex justify-end items-center pt-4 pb-2">
-        {/* Page title removed, handled by Layout header */}
-        
-        <button 
-          type="button" 
-          onClick={() => saveOrder(formData)}
-          disabled={isSaving}
-          className="bg-primary text-white px-6 py-2 rounded-full font-medium hover:bg-blue-700 shadow-sm disabled:opacity-50"
-        >
-          {isSaving ? 'Saving…' : 'Save Order'}
-        </button>
-      </div>
+        <div className="hidden md:flex justify-end items-center pt-4 pb-2">
+          {/* Page title removed, handled by Layout header */}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
-        {/* Customer Card */}
-        <div className="md:col-span-2 bg-white p-4 md:p-6 md:rounded-xl shadow-sm border-y md:border border-gray-200 space-y-4">
-          {formData.customerId !== null ? (
-            <div className="bg-blue-50/50 rounded-lg p-4 border border-blue-100">
-                <div className="flex justify-between items-start">
-                    <div>
-                        <div className="text-lg font-bold text-gray-900">{formData.customerName}</div>
-                        <div className="text-gray-600 mt-1 whitespace-pre-wrap">{formData.customerAddress || 'No Address'}</div>
-                        <div className="text-gray-600 mt-1">{formData.customerPhone || 'No Phone'}</div>
-                    </div>
-                    <div className="flex gap-2">
-                        <button 
-                            type="button"
-                            onClick={() => {
-                                if (formData.contactId) {
-                                  setIsContactModalOpen(true);
-                                } else {
-                                  setIsEditCustomerModalOpen(true);
-                                }
-                            }}
-                            className="text-sm text-green-600 hover:text-green-800 font-medium px-3 py-1 hover:bg-green-100 rounded-lg transition-colors border border-transparent hover:border-green-200"
-                        >
-                            Edit
-                        </button>
-                        <button 
-                            type="button"
-                            onClick={() => setFormData({
-                                ...formData, 
-                                customerId: null, 
-                                customerName: '', 
-                                customerPhone: '', 
-                                customerAddress: ''
-                            })}
-                            className="text-sm text-blue-600 hover:text-blue-800 font-medium px-3 py-1 hover:bg-blue-100 rounded-lg transition-colors border border-transparent hover:border-blue-200"
-                        >
-                            Change
-                        </button>
-                    </div>
-                </div>
-            </div>
-          ) : (
-            <div>
-                <SmartSelector 
-                    label="Customer"
-                    type="customer"
-                    autoFocus={true}
-                    initialValue={formData.customerName}
-                    onSelect={(cust) => {
-                         if (cust.source === 'new') {
-                             setTempCustomerName(cust.name);
-                             window.location.hash = 'new-customer';
-                             setIsCustomerModalOpen(true);
-                         } else {
-                             setFormData({
-                                 ...formData, 
-                                 customerId: cust.id || 0, // 0 for contacts to trigger creation
-                                 contactId: cust.contactId,
-                                 customerName: cust.name,
-                                 customerPhone: cust.phone || '',
-                                 customerAddress: cust.address || ''
-                             });
-                         }
-                    }}
-                />
-            </div>
-          )}
+          <button
+            type="button"
+            onClick={() => saveOrder(formData)}
+            disabled={isSaving}
+            className="bg-primary text-white px-6 py-2 rounded-full font-medium hover:bg-blue-700 shadow-sm disabled:opacity-50"
+          >
+            {isSaving ? 'Saving…' : 'Save Order'}
+          </button>
         </div>
 
-        {/* Order Meta Card */}
-        <div className="bg-white p-4 md:p-6 md:rounded-xl shadow-sm border-b md:border border-gray-200 space-y-1.5 h-fit">
-          <h2 className="font-semibold text-gray-900 border-b-2 border-gray-900 pb-1.5 mb-1.5 text-sm uppercase tracking-wider">Order Details</h2>
-           <div className="flex items-center gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-0 md:gap-6">
+          {/* Customer Card */}
+          <div className="md:col-span-2 bg-white p-4 md:p-6 md:rounded-xl shadow-sm border-y md:border border-gray-200 space-y-4">
+            {formData.customerId !== null ? (
+              <div className="bg-blue-50/50 rounded-lg p-4 border border-blue-100">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <div className="text-lg font-bold text-gray-900">{formData.customerName}</div>
+                    <div className="text-gray-600 mt-1 whitespace-pre-wrap">{formData.customerAddress || 'No Address'}</div>
+                    <div className="text-gray-600 mt-1">{formData.customerPhone || 'No Phone'}</div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (formData.contactId) {
+                          setIsContactModalOpen(true);
+                        } else {
+                          setIsEditCustomerModalOpen(true);
+                        }
+                      }}
+                      className="text-sm text-green-600 hover:text-green-800 font-medium px-3 py-1 hover:bg-green-100 rounded-lg transition-colors border border-transparent hover:border-green-200"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormData({
+                        ...formData,
+                        customerId: null,
+                        customerName: '',
+                        customerPhone: '',
+                        customerAddress: ''
+                      })}
+                      className="text-sm text-blue-600 hover:text-blue-800 font-medium px-3 py-1 hover:bg-blue-100 rounded-lg transition-colors border border-transparent hover:border-blue-200"
+                    >
+                      Change
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <SmartSelector
+                  label="Customer"
+                  type="customer"
+                  autoFocus={true}
+                  initialValue={formData.customerName}
+                  onSelect={(cust) => {
+                    if (cust.source === 'new') {
+                      setTempCustomerName(cust.name);
+                      window.location.hash = 'new-customer';
+                      setIsCustomerModalOpen(true);
+                    } else {
+                      setFormData({
+                        ...formData,
+                        customerId: cust.id || 0, // 0 for contacts to trigger creation
+                        contactId: cust.contactId,
+                        customerName: cust.name,
+                        customerPhone: cust.phone || '',
+                        customerAddress: cust.address || ''
+                      });
+                    }
+                  }}
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Order Meta Card */}
+          <div className="bg-white p-4 md:p-6 md:rounded-xl shadow-sm border-b md:border border-gray-200 space-y-1.5 h-fit">
+            <h2 className="font-semibold text-gray-900 border-b-2 border-gray-900 pb-1.5 mb-1.5 text-sm uppercase tracking-wider">Order Details</h2>
+            <div className="flex items-center gap-4">
               <label className="text-sm font-medium text-gray-700 min-w-[80px]">Order Date</label>
-              <input type="date" className="input-field flex-1 !py-1 h-8" 
-                 value={formData.orderDate} 
-                 onChange={e => setFormData({...formData, orderDate: e.target.value})}
+              <input type="date" className="input-field flex-1 !py-1 h-8"
+                value={formData.orderDate}
+                onChange={e => setFormData({ ...formData, orderDate: e.target.value })}
               />
             </div>
-             <div className="flex items-center gap-4">
+            <div className="flex items-center gap-4">
               <label className="text-sm font-medium text-gray-700 min-w-[80px]">Due Date</label>
-              <input type="date" className="input-field flex-1 !py-1 h-8" 
-                 value={formData.dueDate} 
-                 onChange={e => setFormData({...formData, dueDate: e.target.value})}
+              <input type="date" className="input-field flex-1 !py-1 h-8"
+                value={formData.dueDate}
+                onChange={e => setFormData({ ...formData, dueDate: e.target.value })}
               />
             </div>
             <div className="flex items-center gap-4">
               <label className="text-sm font-medium text-gray-700 min-w-[80px]">Status</label>
               <select className="input-field flex-1 !py-1 h-8"
-                 value={formData.status} 
-                 onChange={e => setFormData({...formData, status: e.target.value})}
+                value={formData.status}
+                onChange={e => setFormData({ ...formData, status: e.target.value })}
               >
                 <option value="enquired">Enquired</option>
                 <option value="confirmed">Confirmed</option>
@@ -512,206 +512,206 @@ export default function OrderForm() {
                 <option value="cancelled">Cancelled</option>
               </select>
             </div>
+          </div>
         </div>
-      </div>
 
-       <OrderItemsTable 
-           items={formData.items}
-           handleItemChange={handleItemChange}
-           handleChangeProduct={handleChangeProduct}
-           handleProductSelect={handleProductSelect}
-           removeItem={removeItem}
-           addItem={addItem}
-           calculateTotal={calculateTotal}
-           setTempProductName={setTempProductName}
-           setActiveProductRowIndex={(idx) => { activeProductRowIndexRef.current = idx; }}
-           handleItemBlur={handleItemBlur}
-           isItemInvalid={(item) => item.touched && !item.productId && (item.productName || '').trim() !== ''}
-           onOpenEstimateModal={(idx) => {
-             const it = formData.items[idx];
-             navigate('/wood-estimator', {
-               state: {
-                 returnToOrder: {
-                   rowIndex: idx,
-                   productId: it?.productId || null,
-                   productName: it?.productName || '',
-                   product: it?.product || null,
-                   quotedAmount: it?.estimateData?.quotedAmount || it?.unitPrice || null,
-                   notes: it?.estimateData?.notes || it?.description || '',
-                   formData: formData,
-                   isOrderForm: true,
-                   returnUrl: isEdit ? `/orders/${id}/edit` : '/orders/new'
-                 },
-                 loadEstimate: it?.estimateData ? {
-                   name: it?.productName,
-                   data: it?.estimateData,
-                   id: it?.savedEstimateId || null
-                 } : null
-               }
-             });
-           }}
-           footerChildren={
-             !isEdit ? (
-               <>
-                 <div className="space-y-3 pt-2">
-                   <div className="flex items-center justify-between gap-4">
-                     <span className="text-sm font-medium text-gray-700">Advance</span>
-                     <input type="number" className="input-field w-32 text-right border-gray-400"
-                         value={formData.advanceAmount}
-                         onChange={e => setFormData({...formData, advanceAmount: e.target.value})}
-                         placeholder="0"
-                     />
-                   </div>
-                   {Number(formData.advanceAmount) > 0 && (
-                   <div className="animate-in fade-in slide-in-from-top-1 pt-3 border-t border-gray-100 mt-3">
-                       <PaymentMethodSelector 
-                           value={formData.paymentAccountId} 
-                           onChange={val => setFormData({...formData, paymentAccountId: val})}
-                       />
-                   </div>
-                   )}
-                 </div>
-                 <div className="flex justify-between text-sm font-medium text-red-600 pt-2 border-t border-gray-100">
-                   <span>Balance Due</span>
-                   <span>₹{(calculateTotal() - formData.advanceAmount).toLocaleString()}</span>
-                 </div>
-               </>
-             ) : null
-           }
-       />
-       
-       <div className="bg-white p-4 md:p-6 md:rounded-xl shadow-sm border-b md:border border-gray-200 mt-0 md:mt-4">
+        <OrderItemsTable
+          items={formData.items}
+          handleItemChange={handleItemChange}
+          handleChangeProduct={handleChangeProduct}
+          handleProductSelect={handleProductSelect}
+          removeItem={removeItem}
+          addItem={addItem}
+          calculateTotal={calculateTotal}
+          setTempProductName={setTempProductName}
+          setActiveProductRowIndex={(idx) => { activeProductRowIndexRef.current = idx; }}
+          handleItemBlur={handleItemBlur}
+          isItemInvalid={(item) => item.touched && !item.productId && (item.productName || '').trim() !== ''}
+          onOpenEstimateModal={(idx) => {
+            const it = formData.items[idx];
+            navigate('/wood-estimator', {
+              state: {
+                returnToOrder: {
+                  rowIndex: idx,
+                  productId: it?.productId || null,
+                  productName: it?.productName || '',
+                  product: it?.product || null,
+                  quotedAmount: it?.estimateData?.quotedAmount || it?.unitPrice || null,
+                  notes: it?.estimateData?.notes || it?.description || '',
+                  formData: formData,
+                  isOrderForm: true,
+                  returnUrl: isEdit ? `/orders/${id}/edit` : '/orders/new'
+                },
+                loadEstimate: it?.estimateData ? {
+                  name: it?.productName,
+                  data: it?.estimateData,
+                  id: it?.savedEstimateId || null
+                } : null
+              }
+            });
+          }}
+          footerChildren={
+            !isEdit ? (
+              <>
+                <div className="space-y-3 pt-2">
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-sm font-medium text-gray-700">Advance</span>
+                    <input type="number" className="input-field w-32 text-right border-gray-400"
+                      value={formData.advanceAmount}
+                      onChange={e => setFormData({ ...formData, advanceAmount: e.target.value })}
+                      placeholder="0"
+                    />
+                  </div>
+                  {Number(formData.advanceAmount) > 0 && (
+                    <div className="animate-in fade-in slide-in-from-top-1 pt-3 border-t border-gray-100 mt-3">
+                      <PaymentMethodSelector
+                        value={formData.paymentAccountId}
+                        onChange={val => setFormData({ ...formData, paymentAccountId: val })}
+                      />
+                    </div>
+                  )}
+                </div>
+                <div className="flex justify-between text-sm font-medium text-red-600 pt-2 border-t border-gray-100">
+                  <span>Balance Due</span>
+                  <span>₹{(calculateTotal() - formData.advanceAmount).toLocaleString()}</span>
+                </div>
+              </>
+            ) : null
+          }
+        />
+
+        <div className="bg-white p-4 md:p-6 md:rounded-xl shadow-sm border-b md:border border-gray-200 mt-0 md:mt-4">
           <label htmlFor="internalNotes" className="block text-sm font-medium text-gray-700 mb-1">Internal Notes</label>
-           <textarea id="internalNotes" className="input-field" rows="3"
-             placeholder="Delivery instructions, special requests..."
-             value={formData.notes} 
-             onChange={e => setFormData({...formData, notes: e.target.value})}
+          <textarea id="internalNotes" className="input-field" rows="3"
+            placeholder="Delivery instructions, special requests..."
+            value={formData.notes}
+            onChange={e => setFormData({ ...formData, notes: e.target.value })}
           />
-       </div>
+        </div>
 
 
 
 
       </form>
 
-       {/* New Customer Modal */}
-       <Modal
-         isOpen={isCustomerModalOpen}
-         onClose={() => window.location.hash = ''}
-         title="Create New Customer"
-       >
-          <CustomerForm 
-             isModal={true}
-             initialData={{ name: tempCustomerName }}
-             onSuccess={(newCustomer) => {
-                 setFormData({
-                    ...formData,
-                    customerId: newCustomer.id,
-                    customerName: newCustomer.name,
-                    customerPhone: newCustomer.phone || '',
-                    customerAddress: newCustomer.address || ''
-                 });
-                 // Close modal
-                 window.location.hash = '';
-             }}
-          />
-       </Modal>
+      {/* New Customer Modal */}
+      <Modal
+        isOpen={isCustomerModalOpen}
+        onClose={() => window.location.hash = ''}
+        title="Create New Customer"
+      >
+        <CustomerForm
+          isModal={true}
+          initialData={{ name: tempCustomerName }}
+          onSuccess={(newCustomer) => {
+            setFormData({
+              ...formData,
+              customerId: newCustomer.id,
+              customerName: newCustomer.name,
+              customerPhone: newCustomer.phone || '',
+              customerAddress: newCustomer.address || ''
+            });
+            // Close modal
+            window.location.hash = '';
+          }}
+        />
+      </Modal>
 
-       {/* Edit Customer Modal */}
-       <Modal
-         isOpen={isEditCustomerModalOpen}
-         onClose={() => setIsEditCustomerModalOpen(false)}
-         title="Edit Customer Details"
-       >
-          <CustomerForm 
-             isModal={true}
-             id={formData.customerId}
-             onSuccess={(updatedCustomer) => {
-                 setFormData({
-                    ...formData,
-                    customerName: updatedCustomer.name,
-                    customerPhone: updatedCustomer.phone || '',
-                    customerAddress: updatedCustomer.address || ''
-                 });
-                 setIsEditCustomerModalOpen(false);
-             }}
-          />
-       </Modal>
+      {/* Edit Customer Modal */}
+      <Modal
+        isOpen={isEditCustomerModalOpen}
+        onClose={() => setIsEditCustomerModalOpen(false)}
+        title="Edit Customer Details"
+      >
+        <CustomerForm
+          isModal={true}
+          id={formData.customerId}
+          onSuccess={(updatedCustomer) => {
+            setFormData({
+              ...formData,
+              customerName: updatedCustomer.name,
+              customerPhone: updatedCustomer.phone || '',
+              customerAddress: updatedCustomer.address || ''
+            });
+            setIsEditCustomerModalOpen(false);
+          }}
+        />
+      </Modal>
 
-        {/* Edit Linked Contact Modal */}
-        <Modal
-          isOpen={isContactModalOpen}
-          onClose={() => setIsContactModalOpen(false)}
-          title="Edit Linked Contact"
-        >
-           <ContactForm 
-              isModal={true}
-              initialData={{ 
-                 id: formData.contactId, 
-                 name: formData.customerName, 
-                 phone: formData.customerPhone 
-              }}
-              onSuccess={(updatedContact) => {
-                  setFormData({
-                     ...formData,
-                     customerName: updatedContact.name,
-                     customerPhone: updatedContact.phones?.[0]?.value || updatedContact.phone || formData.customerPhone
-                  });
-                  setIsContactModalOpen(false);
-              }}
-              onCancel={() => setIsContactModalOpen(false)}
-           />
-        </Modal>
+      {/* Edit Linked Contact Modal */}
+      <Modal
+        isOpen={isContactModalOpen}
+        onClose={() => setIsContactModalOpen(false)}
+        title="Edit Linked Contact"
+      >
+        <ContactForm
+          isModal={true}
+          initialData={{
+            id: formData.contactId,
+            name: formData.customerName,
+            phone: formData.customerPhone
+          }}
+          onSuccess={(updatedContact) => {
+            setFormData({
+              ...formData,
+              customerName: updatedContact.name,
+              customerPhone: updatedContact.phones?.[0]?.value || updatedContact.phone || formData.customerPhone
+            });
+            setIsContactModalOpen(false);
+          }}
+          onCancel={() => setIsContactModalOpen(false)}
+        />
+      </Modal>
 
-       {/* New Product Modal */}
-       <Modal
-          isOpen={isProductModalOpen}
-          onClose={() => window.location.hash = ''}
-          title="Create New Product"
-       >
-          <ProductForm
-              isModal={true}
-              initialData={{ name: tempProductName }}
-              onSuccess={(newProduct) => {
-                  if (activeProductRowIndexRef.current !== null) {
-                      handleProductSelect(activeProductRowIndexRef.current, newProduct);
-                  }
-                  window.location.hash = '';
-              }}
-          />
-       </Modal>
+      {/* New Product Modal */}
+      <Modal
+        isOpen={isProductModalOpen}
+        onClose={() => window.location.hash = ''}
+        title="Create New Product"
+      >
+        <ProductForm
+          isModal={true}
+          initialData={{ name: tempProductName }}
+          onSuccess={(newProduct) => {
+            if (activeProductRowIndexRef.current !== null) {
+              handleProductSelect(activeProductRowIndexRef.current, newProduct);
+            }
+            window.location.hash = '';
+          }}
+        />
+      </Modal>
 
-       {/* Item Estimate Modal */}
-       {isEstimateModalOpen && activeEstimateRowIndex !== null && formData.items[activeEstimateRowIndex] && (
-         <OrderItemEstimateModal
-           isOpen={isEstimateModalOpen}
-           onClose={() => {
-             setIsEstimateModalOpen(false);
-             setActiveEstimateRowIndex(null);
-             if (window.location.hash.startsWith('#estimate-')) {
-               window.history.back();
-             }
-           }}
-           item={{
-             ...formData.items[activeEstimateRowIndex],
-             rowIndex: activeEstimateRowIndex
-           }}
-           orderFormData={formData}
-           returnUrl={isEdit ? `/orders/${activeId}/edit` : '/orders/new'}
-           orderId={activeId}
-           initialTemplate={isDoorFrameProduct(formData.items[activeEstimateRowIndex]) ? 'door_frame' : undefined}
-           onEstimateUpdated={handleEstimateUpdated}
-         />
-       )}
+      {/* Item Estimate Modal */}
+      {isEstimateModalOpen && activeEstimateRowIndex !== null && formData.items[activeEstimateRowIndex] && (
+        <OrderItemEstimateModal
+          isOpen={isEstimateModalOpen}
+          onClose={() => {
+            setIsEstimateModalOpen(false);
+            setActiveEstimateRowIndex(null);
+            if (window.location.hash.startsWith('#estimate-')) {
+              window.history.back();
+            }
+          }}
+          item={{
+            ...formData.items[activeEstimateRowIndex],
+            rowIndex: activeEstimateRowIndex
+          }}
+          orderFormData={formData}
+          returnUrl={isEdit ? `/orders/${activeId}/edit` : '/orders/new'}
+          orderId={activeId}
+          initialTemplate={isDoorFrameProduct(formData.items[activeEstimateRowIndex]) ? 'door_frame' : undefined}
+          onEstimateUpdated={handleEstimateUpdated}
+        />
+      )}
 
-        {/* Mobile FAB for Save Order */}
-         <button 
-            onClick={() => saveOrder(formData)}
-            disabled={isSaving}
-            className="md:hidden fixed bottom-6 right-6 bg-primary text-white w-14 h-14 rounded-full flex items-center justify-center shadow-lg hover:bg-blue-700 z-50 text-2xl disabled:opacity-50"
-         >
-            ✓
-         </button>
+      {/* Mobile FAB for Save Order */}
+      <button
+        onClick={() => saveOrder(formData)}
+        disabled={isSaving}
+        className="md:hidden fixed bottom-6 right-6 bg-primary text-white w-14 h-14 rounded-full flex items-center justify-center shadow-lg hover:bg-blue-700 z-50 text-2xl disabled:opacity-50"
+      >
+        ✓
+      </button>
     </div>
   );
 }
