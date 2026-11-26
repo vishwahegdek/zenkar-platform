@@ -41,6 +41,8 @@ location /iclock/ {
 }
 ```
 
+The catch-all `default` site (the bare IP `160.250.204.219`) has the same `/iclock/` block pointing to production (3001), so a device configured with the IP works too.
+
 ## Device setup (K21 Pro)
 **Menu → Comm. → Cloud Server Setting**:
 - Server mode: ADMS
@@ -49,6 +51,8 @@ location /iclock/ {
 - Port: 80
 - HTTPS: off
 - Proxy: off
+
+This K21 Pro's menu has no port or HTTPS fields; it uses port 80 and plain HTTP.
 
 Set the date and time to Indian time. Within a minute the device shows on Labour → Fingerprint, waiting for approval; tick **Enable**. On first contact it sends every punch it holds.
 

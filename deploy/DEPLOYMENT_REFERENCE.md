@@ -36,7 +36,7 @@ This document serves as the **Single Source of Truth** for the deployment archit
 | **Database** | `zenkar-db-prod` | **5433** | 5432 | DB Name: `order_book` |
 
 ### 👆 Fingerprint device endpoint (plain HTTP)
-The port-80 server blocks of `order.zenkar.in` and `orderdemo.zenkar.in` serve `location /iclock/` → `http://localhost:<3001|3002>/api/iclock/` **without** the HTTPS redirect (the eSSL K21 Pro's ADMS push can't do HTTPS or follow redirects); everything else on port 80 still redirects. Originals backed up in `~/nginx-backups/` on the server. If Certbot or anyone rewrites these blocks, re-add it: see `docs/BIOMETRIC_INTEGRATION.md` → Server setup.
+The port-80 server blocks of `order.zenkar.in` and `orderdemo.zenkar.in` serve `location /iclock/` → `http://localhost:<3001|3002>/api/iclock/` **without** the HTTPS redirect (the eSSL K21 Pro's ADMS push can't do HTTPS or follow redirects); everything else on port 80 still redirects. The catch-all `default` site (requests to the bare IP `160.250.204.219`) also forwards `/iclock/` to **production**, for a device configured with the IP. Originals backed up in `~/nginx-backups/` on the server. If Certbot or anyone rewrites these blocks, re-add it: see `docs/BIOMETRIC_INTEGRATION.md` → Server setup.
 
 ### 🌐 Auxiliary Services & Reverse Proxies
 | Subdomain | Target / Upstream | Purpose | Config File |
