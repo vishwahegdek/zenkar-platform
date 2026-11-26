@@ -31,6 +31,7 @@ Since the local server is behind a private NAT/LAN (`192.168.68.115`), it cannot
 │                                      │  Reverse SSH   │                                      │
 │  SSH Server (:22)                    │ ─────────────> │  127.0.0.1:2222 (Tunnel to Local 22) │
 │  Local Uptime Kuma (:3001)           │ ─────────────> │  127.0.0.1:3006 (Tunnel to Kuma 3001)│
+│  Filebrowser Cloud Storage (:8082)   │ ─────────────> │  127.0.0.1:8082 (files.zenkar.in)    │
 └──────────────────────────────────────┘                └──────────────────────────────────────┘
 ```
 
@@ -46,6 +47,7 @@ Since the local server is behind a private NAT/LAN (`192.168.68.115`), it cannot
       -o TCPKeepAlive=yes \
       -R 2222:localhost:22 \
       -R 3006:localhost:3001 \
+      -R 8082:localhost:8082 \
       -i /home/zenkar/.ssh/id_ed25519 \
       vishwa@160.250.204.219
   ```
@@ -149,6 +151,8 @@ sudo systemctl reload ssh
 ---
 
 ## 📋 Raspberry Pi 5 Homeserver To-Do List & Services Roadmap
+
+> 📘 **Implementation Plans & Active Phase**: See detailed execution steps in [LOCAL_SERVER_TODO.md](file:///home/vishwa/Projects/zenkar-platform/deploy/LOCAL_SERVER_TODO.md).
 
 This roadmap tracks candidate self-hosted services and features for the local server.
 

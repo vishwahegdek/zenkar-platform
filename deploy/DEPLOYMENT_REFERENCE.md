@@ -35,6 +35,12 @@ This document serves as the **Single Source of Truth** for the deployment archit
 | **Backend** | `zenkar-backend-prod` | **3001** | 3000 | **CRITICAL: Uses Real Data** |
 | **Database** | `zenkar-db-prod` | **5433** | 5432 | DB Name: `order_book` |
 
+### 🌐 Auxiliary Services & Reverse Proxies
+| Subdomain | Target / Upstream | Purpose | Config File |
+| :--- | :--- | :--- | :--- |
+| **files.zenkar.in** | `127.0.0.1:8082` (Reverse SSH Tunnel &rarr; Pi Filebrowser) | Local Cloud File Storage UI | `deploy/files.zenkar.in` |
+| **status.zenkar.in**| `127.0.0.1:3005` (Host Network Uptime Kuma) | Cross-Server Monitoring Dashboard | `/etc/nginx/sites-available/status.zenkar.in` |
+
 ---
 
 ## 🔄 Deployment Workflows (Docker Hub)
