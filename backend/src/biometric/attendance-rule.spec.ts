@@ -1,5 +1,5 @@
 import { Test } from '@nestjs/testing';
-import { attendanceFromHours, workedHours } from './attendance-rule';
+import { attendanceFromHours, countedPunches, workedHours } from './attendance-rule';
 import { BiometricService } from './biometric.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -11,6 +11,16 @@ describe('attendance rule', () => {
     expect(workedHours([at('18:30'), at('09:00'), at('13:00')])).toBe(9.5);
     expect(workedHours([at('09:00')])).toBeNull();
     expect(workedHours([])).toBeNull();
+  });
+
+  it('a punch within 5 minutes of the previous counted one is a repeat tap, not a check-out', () => {
+    expect(workedHours([at('09:00'), at('09:03')])).toBeNull();
+    expect(workedHours([at('09:00'), at('09:05')])).toBeNull(); // exactly 5 min: still a repeat
+    expect(workedHours([at('09:00'), at('09:06')])).toBeCloseTo(0.1);
+    // chain: 09:04 is a repeat of 09:00; 09:08 is 8 min after the counted 09:00, so it counts
+    expect(countedPunches([at('09:08'), at('09:00'), at('09:04')]).map((d) => d.toISOString())).toEqual([at('09:00').toISOString(), at('09:08').toISOString()]);
+    // in, double tap, out: hours from 09:00 to 18:00
+    expect(workedHours([at('09:00'), at('09:02'), at('18:00'), at('18:01')])).toBe(9);
   });
 
   it('more than 6 hours is a full day; exactly 6 is half', () => {

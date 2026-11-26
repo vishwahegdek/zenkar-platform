@@ -5,12 +5,28 @@
  */
 export const FULL_DAY_HOURS = 6;
 export const HALF_DAY_HOURS = 3;
+/** A punch within this many minutes of the previous counted punch is a repeat tap, not a check-out (owner, 2026-11-26). */
+export const REPEAT_MINUTES = 5;
 
-/** Hours between the first and last punch (null with fewer than two punches). */
+/**
+ * The punches that count, in time order: a punch within 5 minutes of the previous *counted* punch
+ * is a repeat tap and is skipped (it stays stored and visible). [BIO-03]
+ */
+export function countedPunches<T extends Date>(punchTimes: T[]): T[] {
+  const sorted = [...punchTimes].sort((a, b) => a.getTime() - b.getTime());
+  const kept: T[] = [];
+  for (const t of sorted) {
+    const prev = kept[kept.length - 1];
+    if (!prev || t.getTime() - prev.getTime() > REPEAT_MINUTES * 60_000) kept.push(t);
+  }
+  return kept;
+}
+
+/** Hours between the first and last counted punch (null with fewer than two counted punches). */
 export function workedHours(punchTimes: Date[]): number | null {
-  if (punchTimes.length < 2) return null;
-  const ms = punchTimes.map((d) => d.getTime());
-  return (Math.max(...ms) - Math.min(...ms)) / 3_600_000;
+  const counted = countedPunches(punchTimes);
+  if (counted.length < 2) return null;
+  return (counted[counted.length - 1].getTime() - counted[0].getTime()) / 3_600_000;
 }
 
 /** 1, 0.5 or 0 days for the hours worked. */

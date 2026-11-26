@@ -131,9 +131,19 @@ export class LabourService {
               });
             }
           } else {
-            await tx.attendance.deleteMany({
-              where: { labourerId, date },
-            });
+            // Cleared by hand. If the fingerprint device has (or could) set this day, keep an
+            // explicit manual 0 so later punches can't fill it back in: manual always wins. [BIO-03]
+            const existing = await tx.attendance.findFirst({ where: { labourerId, date } });
+            const punched = await tx.biometricPunch.count({ where: { labourerId, punchDate: date } });
+            if (punched > 0 || existing?.source === 'device') {
+              if (existing) {
+                await tx.attendance.update({ where: { id: existing.id }, data: { value: 0, source: 'manual' } as any });
+              } else {
+                await tx.attendance.create({ data: { labourerId, date, value: 0, source: 'manual' } as any });
+              }
+            } else if (existing) {
+              await tx.attendance.delete({ where: { id: existing.id } });
+            }
           }
 
           // B. LabourPayment

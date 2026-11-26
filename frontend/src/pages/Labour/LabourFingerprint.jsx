@@ -165,7 +165,7 @@ export default function LabourFingerprint() {
           <p className="text-sm text-gray-600">
             Each person enrolled on the device has a user ID (the number shown when they punch). Pick which labourer it is. Their punches,
             earlier ones too, then show up under that labourer and fill in attendance: first to last punch more than 6 hours = full day,
-            more than 3 hours = half day. A day you set by hand in Labour Entry is never changed, and settled periods are never touched.
+            more than 3 hours = half day. A punch within 5 minutes of the previous one is a repeat tap and doesn't count. A day you set by hand in Labour Entry (including clearing it) is never changed, and settled periods are never touched.
           </p>
           {users.length === 0 ? (
             <p className="text-gray-500 text-sm">No one has punched yet.</p>
@@ -260,7 +260,16 @@ export default function LabourFingerprint() {
                       <td className="py-2 pr-2 whitespace-nowrap">
                         <AttendanceCell row={r} />
                       </td>
-                      <td className="py-2 text-gray-600">{r.punches.map((p) => `${time(p.at)}${STATUS[p.status] ? ` ${STATUS[p.status]}` : ''}`).join(', ')}</td>
+                      <td className="py-2 text-gray-600">
+                        {r.punches.map((p, i) => (
+                          <span key={i} className={p.repeat ? 'text-gray-400 line-through' : ''} title={p.repeat ? 'Within 5 minutes of the previous punch: not counted' : undefined}>
+                            {i > 0 ? ', ' : ''}
+                            {time(p.at)}
+                            {STATUS[p.status] ? ` ${STATUS[p.status]}` : ''}
+                            {p.repeat ? ' (repeat)' : ''}
+                          </span>
+                        ))}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { Prisma, type BiometricDevice } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { DeviceUser, Punch } from './iclock.protocol';
-import { attendanceFromHours, workedHours } from './attendance-rule';
+import { attendanceFromHours, countedPunches, workedHours } from './attendance-rule';
 
 /** Devices not yet enabled that may wait for approval (random internet traffic can't flood the table). */
 const MAX_PENDING_DEVICES = 20;
@@ -251,7 +251,10 @@ export class BiometricService {
     });
     const rows = [...groups.values()].map((list) => {
       const first = list[0];
-      const last = list[list.length - 1];
+      // Repeat taps (within 5 min of the previous counted punch) don't count as check-out [BIO-03]
+      const counted = new Set(countedPunches(list.map((p) => p.punchedAt)).map((d) => d.getTime()));
+      const countedList = list.filter((p) => counted.has(p.punchedAt.getTime()));
+      const last = countedList[countedList.length - 1];
       const att = first.labourerId ? stored.find((a) => a.labourerId === first.labourerId) : undefined;
       return {
         /** What the rule gives for these punches */
@@ -260,10 +263,10 @@ export class BiometricService {
         attendance: att ? { value: Number(att.value), source: att.source } : null,
         labourer: first.labourer,
         pin: first.pin,
-        punches: list.map((p) => ({ at: p.punchedAt, status: p.status, verify: p.verify })),
+        punches: list.map((p) => ({ at: p.punchedAt, status: p.status, verify: p.verify, repeat: !counted.has(p.punchedAt.getTime()) })),
         firstIn: first.punchedAt,
-        lastOut: list.length > 1 ? last.punchedAt : null,
-        hours: list.length > 1 ? Math.round(((last.punchedAt.getTime() - first.punchedAt.getTime()) / 3600_000) * 100) / 100 : null,
+        lastOut: countedList.length > 1 ? last.punchedAt : null,
+        hours: countedList.length > 1 ? Math.round(((last.punchedAt.getTime() - first.punchedAt.getTime()) / 3600_000) * 100) / 100 : null,
       };
     });
     rows.sort((a, b) => (a.labourer ? 0 : 1) - (b.labourer ? 0 : 1) || (a.labourer?.name ?? a.pin).localeCompare(b.labourer?.name ?? b.pin));
