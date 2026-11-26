@@ -18,13 +18,14 @@
 **Labour tab:** still "coming soon".
 
 ### Server state
-- Backend + web at **`cd3dabc`** on staging and production (2026-11-25). Everything after it is app-only, plus the shared estimate rules moved to `packages/shared/src/estimateHelpers.js` (web re-exports them; web behaviour unchanged). Nothing is waiting to deploy.
+- Backend + web at **`ecdb227`** on staging and production (2026-11-26). Nothing is waiting to deploy.
+- Production APK (versionCode 3, channel `production` → order.zenkar.in) built 2026-11-26: https://expo.dev/accounts/vishwahegdek/projects/zenkar/builds/d10b6271-61a0-4a77-9c47-fbe3e7f37b8c
 
 ### Not yet checked on a real phone
 Keyboard fix for sheets, items table + notes, Expenses, Edit order / Edit payments, Estimates (both templates), icon + splash, per-server sign-in. The first EAS build (2026-11-25) points to **staging** by mistake (channel issue, fixed in `6f5f270`); don't use it for real work.
 
 ### Next steps, in order
-1. **Production APK:** `cd mobile && npx eas-cli@latest build --platform android --profile production-apk`. Install over the old one, sign in, and check that the More tab shows **order.zenkar.in · production**. The owner uses it alongside the web for a few days (beta).
+1. **Production APK** (built 2026-11-26, link above; rebuild with `cd mobile && npx eas-cli@latest build --platform android --profile production-apk`). Install over the old one, sign in, and check that the More tab shows **order.zenkar.in · production**. The owner uses it alongside the web for a few days (beta).
 2. **Labour module:** inventory of the web's Labour screens (`frontend/src/pages/Labour/*`), then mockups for approval, then build. Must handle LAB-01 (settled-period skips). The **fingerprint device** work may change how daily labour entry works; design Labour after it.
 3. **Before giving the app to family:** OPS-02 (production accepts `admin` / `admin123`), OPS-01 (servers sign logins with the public default JWT secret; changing it logs everyone out once).
 4. **v1.0 to family:** production APK on each phone.
