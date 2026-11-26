@@ -60,7 +60,8 @@ Set the date and time to Indian time. Within a minute the device shows on Labour
 - [x] Backend receiver + storage + matching + day view; web Fingerprint page; in/out line on Labour Entry (2026-11-26)
 - [x] Tested with a simulated device (handshake, punches as text and as form, re-sent batch, user list, poll, approval, matching, day view)
 - [x] Deployed `47fde89` to staging and production (migration applied); nginx `/iclock/` exception on both sites' port-80 blocks, originals backed up in `~/nginx-backups/` on the server; checked over the internet (plain HTTP reaches the backend, everything else still redirects to HTTPS) (2026-11-26)
-- [ ] Real device connected and approved; device users matched to labourers
+- [x] Real device connected and approved 2026-11-26: serial **PHY7261400715**, firmware Ver 8.0.4.3-20230213, push 2.4.1 (calls `cdata.aspx` / `getrequest.aspx`), configured with `order.zenkar.in`, from the shop's address 103.100.222.109. All 25 stored punches uploaded on approval; a live check-in arrived within about a second, Indian time correct.
+- [ ] Device users matched to labourers (Labour → Fingerprint)
 - [ ] **Turn punches into attendance (full / half day): waiting for the owner's rule.** Options: fill Labour Entry automatically, or only suggest for confirmation. Must not change settled periods (LAB-01).
 - [ ] Who uses the device: labourers only, or office staff too?
 - [ ] Later: device commands from the page (re-upload a date range, add / delete users), Android Labour screens showing punches.
