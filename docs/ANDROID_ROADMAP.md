@@ -1,6 +1,44 @@
 # "Zenkar" Android App: Roadmap (Orders · Expenses · Labour)
 
-> **Status:** Approved 2026-11-25. Progress on individual fixes is tracked by ID in [TECH_DEBT.md](TECH_DEBT.md).
+> **Status:** Approved 2026-11-25. **⏸ Paused 2026-11-26** (owner's call, to integrate the eSSL K21 Pro fingerprint device). Resume from "Where we stopped" below. Progress on individual fixes is tracked by ID in [TECH_DEBT.md](TECH_DEBT.md).
+
+## Where we stopped (2026-11-26)
+
+### Built (all committed; see `git log -- mobile/`)
+| Area | What the app does | Key commits |
+| :--- | :--- | :--- |
+| Foundation | Expo SDK 58 + Expo Router + TypeScript; login (secure-store, 7-day token); API client; React Query cache persisted on the phone; offline / server-down banner; light theme mirroring the web | `git log --grep=MOB-0` |
+| Orders list | Active / History, chips with counts, search, outstanding total, infinite scroll, stacked **Quick** + **New** buttons | `9b3bec8` |
+| Order details | Status changes (confirms for Close/Cancel/Delivered), payments list, Record payment, discount, call / WhatsApp share, **Edit payments** screen, **Edit order** (pencil). Per-item status **hidden** (`SHOW_ITEM_STATUS` in `mobile/src/app/orders/[id].tsx`) | `df7b6c3`, `5d49804` |
+| New order / Quick Sale | Customer picker (instant list, contacts, create), items table (Product · Qty · Price · Total, red delete, per-item notes), dates, status, advance, same-day draft (cleared at midnight), duplicate-safe save. Quick Sale: Walk-In default, Paid / Due / Split | `aa8bd07`, `9e98819` |
+| Estimates | Order lines in Doors & Frames / Furniture (by category, `takesEstimate`) get Attach / Configure Door Frame / badge. Estimate screen: **Door Frame** (the web's Detailed Estimate layout; adds a Carving Yes/No row) and **Generic** (wood pieces, carving areas, labour & consumables); server wood prices; start from a saved estimate; quote + notes; remove. Not in Quick Sale (the web has none) | `8a41a8c`, `af853e7` |
+| Expenses | Book (Day / Week / Month / Custom, totals, category chips, search, per-day subtotals, paid-from account), New / Edit / Delete, payee picker, categories | `cd3dabc` |
+| Release | Zenkar icon + splash; EAS project linked (owner `vishwahegdek`); profiles `preview` (APK → staging), `production` (AAB), **`production-apk`** (APK → production); over-the-air updates (expo-updates, `runtimeVersion: appVersion`); server chosen by update channel (`mobile/src/lib/config.ts`); login / cache / drafts kept per server | `c1359a8`, `6f5f270`, `af853e7` |
+
+**Labour tab:** still "coming soon".
+
+### Server state
+- Backend + web at **`cd3dabc`** on staging and production (2026-11-25). Everything after it is app-only, plus the shared estimate rules moved to `packages/shared/src/estimateHelpers.js` (web re-exports them; web behaviour unchanged). Nothing is waiting to deploy.
+
+### Not yet checked on a real phone
+Keyboard fix for sheets, items table + notes, Expenses, Edit order / Edit payments, Estimates (both templates), icon + splash, per-server sign-in. The first EAS build (2026-11-25) points to **staging** by mistake (channel issue, fixed in `6f5f270`); don't use it for real work.
+
+### Next steps, in order
+1. **Production APK:** `cd mobile && npx eas-cli@latest build --platform android --profile production-apk`. Install over the old one, sign in, and check that the More tab shows **order.zenkar.in · production**. The owner uses it alongside the web for a few days (beta).
+2. **Labour module:** inventory of the web's Labour screens (`frontend/src/pages/Labour/*`), then mockups for approval, then build. Must handle LAB-01 (settled-period skips). The **fingerprint device** work may change how daily labour entry works; design Labour after it.
+3. **Before giving the app to family:** OPS-02 (production accepts `admin` / `admin123`), OPS-01 (servers sign logins with the public default JWT secret; changing it logs everyone out once).
+4. **v1.0 to family:** production APK on each phone.
+
+Sending a fix without a new APK (JavaScript-only changes): `npx eas-cli@latest update --channel production --message "…" --environment production`. A new APK is needed for native changes (new native packages, icon, Expo SDK upgrade); bump `version` in `app.json` then.
+
+### Open decisions / deferred
+- **Estimates:** creating or editing saved estimates and product (catalog) estimates in the app (web only for now); smart templates for other standard products (beds, dining sets…); generic estimator questions: one wood per estimate, consumables only as lump sums, fixed margin formula (15% wood + fitting + finishing). Is the added Carving Yes/No row on Door Frame OK?
+- **Orders:** offline save queue; crash reporting; MOB-10 (write customers to the phone's contacts); MOB-12 (create a product from the order form); item statuses come back when wanted (`SHOW_ITEM_STATUS`).
+- **Web bugs found while building the app (open):** ORD-16 (Ready unreachable), ORD-19 (Quick Sale date after midnight), ORD-20 (every web order edit resets item statuses), ORD-21 (845 payments without an account), ORD-22 (Furniture never gets an estimate on the web), EXP-02 (expense method always Cash).
+- **Other:** upgrade `ceo-tasks/` to SDK 58?; point Uptime Kuma at `/api/health`.
+
+### Resuming development
+`cd mobile && npx expo start` (Expo Go on the phone, staging data). Before calling work done: `npx tsc --noEmit`, `npx expo-doctor`, `npx expo export --platform android`. Project notes for whoever works on it: `mobile/AGENTS.md`.
 
 ## Context
 The goal is **the best Android app**. The web app was a stepping stone that produced a robust NestJS backend. Decision (2026-11-25):
