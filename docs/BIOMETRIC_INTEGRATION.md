@@ -55,7 +55,7 @@ Set the date and time to Indian time. Within a minute the device shows on Labour
 ## Status
 - [x] Backend receiver + storage + matching + day view; web Fingerprint page; in/out line on Labour Entry (2026-11-26)
 - [x] Tested with a simulated device (handshake, punches as text and as form, re-sent batch, user list, poll, approval, matching, day view)
-- [ ] Deploy + nginx `/iclock/` exception (staging first, then production)
+- [x] Deployed `47fde89` to staging and production (migration applied); nginx `/iclock/` exception on both sites' port-80 blocks, originals backed up in `~/nginx-backups/` on the server; checked over the internet (plain HTTP reaches the backend, everything else still redirects to HTTPS) (2026-11-26)
 - [ ] Real device connected and approved; device users matched to labourers
 - [ ] **Turn punches into attendance (full / half day): waiting for the owner's rule.** Options: fill Labour Entry automatically, or only suggest for confirmation. Must not change settled periods (LAB-01).
 - [ ] Who uses the device: labourers only, or office staff too?
