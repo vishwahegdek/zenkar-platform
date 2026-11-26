@@ -24,6 +24,7 @@ import LabourManage from './pages/Labour/LabourManage';
 import LabourReport from './pages/Labour/LabourReport';
 import LabourSettlements from './pages/Labour/LabourSettlements';
 import LabourAnalytics from './pages/Labour/LabourAnalytics';
+import LabourFingerprint from './pages/Labour/LabourFingerprint';
 import QuickSale from './pages/QuickSale';
 import WoodEstimator from './pages/WoodEstimator';
 import CustomProducts from './pages/CustomProducts';
@@ -121,6 +122,7 @@ function App() {
                 <Route path="report" element={<LabourReport />} />
                 <Route path="settlements" element={<LabourSettlements />} />
                 <Route path="analytics" element={<LabourAnalytics />} />
+                <Route path="fingerprint" element={<LabourFingerprint />} />
               </Route>
               
               <Route path="admin" element={<AdminDashboard />} />

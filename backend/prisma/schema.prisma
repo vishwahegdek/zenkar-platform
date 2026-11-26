@@ -372,6 +372,10 @@ model Labourer {
   settlements    LabourSettlement[]
   ledgerAccounts LedgerAccount[]
 
+  /// User ID on the fingerprint device (the number enrolled on the K21). Links punches to this labourer.
+  biometricPin     String?          @unique @map("biometric_pin")
+  biometricPunches BiometricPunch[]
+
   @@map("labourers")
 }
 
@@ -629,4 +633,71 @@ model SavedEstimate {
   products   Product[]
 
   @@map("saved_estimates")
+}
+
+/// A fingerprint / attendance terminal pushing punches over ZKTeco ADMS (eSSL K21 Pro).
+/// Registers itself on first contact as disabled; nothing is accepted until it is enabled.
+model BiometricDevice {
+  id           Int       @id @default(autoincrement())
+  serialNumber String    @unique @map("serial_number")
+  name         String?
+  enabled      Boolean   @default(false)
+  /// Comma-separated addresses / networks allowed to push for this serial; empty = any address
+  allowedIps   String?   @map("allowed_ips")
+  lastSeenAt   DateTime? @map("last_seen_at")
+  lastIp       String?   @map("last_ip")
+  pushVersion  String?   @map("push_version")
+  /// Last key=value info the device reported (firmware, user / punch counts)
+  info         Json?
+  /// Stamp of the last attendance upload, echoed in the handshake so the device sends only newer punches
+  attStamp     String?   @map("att_stamp")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  punches BiometricPunch[]
+  users   BiometricDeviceUser[]
+
+  @@map("biometric_devices")
+}
+
+/// One punch as received from a device. Stored once (device + user + time), so re-sent punches are ignored.
+model BiometricPunch {
+  id         Int      @id @default(autoincrement())
+  deviceId   Int      @map("device_id")
+  /// User ID on the device
+  pin        String
+  /// The instant of the punch (device clock is Indian time)
+  punchedAt  DateTime @map("punched_at")
+  /// The day of the punch in Indian time, for daily views
+  punchDate  DateTime @map("punch_date") @db.Date
+  /// Key pressed on the device: 0 check-in, 1 check-out, 2 break-out, 3 break-in, 4 OT-in, 5 OT-out
+  status     Int?
+  /// How the user was verified: 1 fingerprint, 0 password, 4 card, 15 face
+  verify     Int?
+  workcode   String?
+  /// Set when a labourer has this device user ID (now or later)
+  labourerId Int?     @map("labourer_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  device   BiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+  labourer Labourer?       @relation(fields: [labourerId], references: [id], onDelete: SetNull)
+
+  @@unique([deviceId, pin, punchedAt])
+  @@index([punchDate])
+  @@index([labourerId, punchDate])
+  @@map("biometric_punches")
+}
+
+/// Users enrolled on a device, with the name typed on it (helps matching device users to labourers).
+model BiometricDeviceUser {
+  id        Int      @id @default(autoincrement())
+  deviceId  Int      @map("device_id")
+  pin       String
+  name      String?
+  isAdmin   Boolean  @default(false) @map("is_admin")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at")
+
+  device BiometricDevice @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@unique([deviceId, pin])
+  @@map("biometric_device_users")
 }

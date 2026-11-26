@@ -19,6 +19,15 @@ export default function LabourEntry() {
     }
   });
 
+  // Fingerprint punches for the day, shown under each name to help tick attendance [BIO-01]
+  const { data: punchDay } = useQuery({
+    queryKey: ['biometric', 'day', selectedDate],
+    queryFn: () => api.get(`/biometric/day?date=${selectedDate}`),
+    retry: false,
+  });
+  const punchesFor = (labourerId) => punchDay?.rows?.find(r => r.labourer?.id === labourerId);
+  const punchTime = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+
   const mutation = useMutation({
     mutationFn: (updates) => api.post('/labour/daily', { date: selectedDate, updates }),
     onSuccess: (res, updates) => {
@@ -100,6 +109,13 @@ export default function LabourEntry() {
         <div className="flex gap-2">
             <button 
                type="button"
+               onClick={() => navigate('/labour/fingerprint')}
+               className="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded-md shadow text-sm font-semibold flex items-center gap-1 transition-colors"
+            >
+               👆 Fingerprint
+            </button>
+            <button 
+               type="button"
                onClick={() => navigate('/labour/analytics')}
                className="bg-blue-600 hover:bg-blue-500 text-white px-3 py-1.5 rounded-md shadow text-sm font-semibold flex items-center gap-1 transition-colors"
             >
@@ -175,6 +191,14 @@ export default function LabourEntry() {
                   >
                     {labourer.name}
                   </button>
+                  {punchesFor(labourer.id) && (() => {
+                    const r = punchesFor(labourer.id);
+                    return (
+                      <div className="text-xs mt-1" style={{ color: theme.tableCellColor, opacity: 0.85 }} title="Fingerprint punches">
+                        👆 {punchTime(r.firstIn)}{r.lastOut ? ` – ${punchTime(r.lastOut)}` : ' (no out)'}{r.hours != null ? ` · ${r.hours.toFixed(1)}h` : ''}
+                      </div>
+                    );
+                  })()}
                 </td>
                 <td className="responsive-padding" style={{ backgroundColor: theme.tableCellBg, color: theme.tableCellColor, padding: '10px', textAlign: 'center', border: '1px solid #ddd' }}>
                   <div className="flex justify-center gap-2">

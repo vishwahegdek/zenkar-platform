@@ -9,7 +9,8 @@ export default function LabourLayout() {
   const isManage = location.pathname.includes('/labour/manage');
   const isSettlements = location.pathname.includes('/labour/settlements');
   const isAnalytics = location.pathname.includes('/labour/analytics');
-  const isFullWidth = isDailyEntry || isReport || isManage || isSettlements || isAnalytics;
+  const isFingerprint = location.pathname.includes('/labour/fingerprint');
+  const isFullWidth = isDailyEntry || isReport || isManage || isSettlements || isAnalytics || isFingerprint;
 
   const theme = {
     bg: 'rgb(59, 100, 116)',

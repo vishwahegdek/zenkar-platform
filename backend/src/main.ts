@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { ValidationPipe } from '@nestjs/common';
+import { text } from 'express';
 import { AppModule } from './app.module';
 import { getJwtSecret } from './auth/jwt-secret';
 
@@ -10,6 +11,9 @@ async function bootstrap() {
   getJwtSecret();
 
   const app = await NestFactory.create(AppModule);
+  // The fingerprint device posts plain text (sometimes labelled as a form): read it as text
+  // before Nest's JSON / form parsers see it. Registered first, so it wins for these paths. [BIO-01]
+  app.use('/api/iclock', text({ type: () => true, limit: '10mb' }));
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

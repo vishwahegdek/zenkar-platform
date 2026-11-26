@@ -26,6 +26,7 @@ import { SuppliersModule } from './suppliers/suppliers.module';
 import { WoodTypesModule } from './wood-types/wood-types.module';
 import { SavedEstimatesModule } from './saved-estimates/saved-estimates.module';
 import { UploadsModule } from './uploads/uploads.module';
+import { BiometricModule } from './biometric/biometric.module';
 
 @Module({
   imports: [
@@ -50,6 +51,7 @@ import { UploadsModule } from './uploads/uploads.module';
     SuppliersModule,
     WoodTypesModule,
     SavedEstimatesModule,
+    BiometricModule,
   ],
   controllers: [AppController, HealthController],
   providers: [
@@ -68,7 +70,10 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
       .apply((req, res, next) => {
-        console.log(`[Request] ${req.method} ${req.url}`);
+        // The fingerprint device polls every few seconds: keep it out of the log [BIO-01]
+        if (!req.url?.startsWith('/api/iclock/getrequest')) {
+          console.log(`[Request] ${req.method} ${req.url}`);
+        }
         next();
       })
       .forRoutes('*');
