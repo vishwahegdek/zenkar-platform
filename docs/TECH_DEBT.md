@@ -35,6 +35,7 @@ Living backlog of code-quality issues found during reviews. Fixes are **not** do
 | 2026-11-25 | Fixed MOB-11, MOB-03, MOB-13 · found ORD-20, ORD-21, ORD-22 | Estimates in the app's order module; estimate rules moved to `packages/shared/src/estimateHelpers.js` (web re-exports) |
 | 2026-11-26 | **Deployed `ecdb227` to staging and production** (backend + web; no migration). Ships the shared estimate rules move (web unchanged), the owner's web formatting commit and deploy docs | Backups first (`~/zenkar-backups/<env>/backup_*_20261126-0701*/0703*.sql`). Staging: expenses suite 10/10, order details 9/9 (test data removed). Production: read-only checks, counts identical before/after. Android: production APK build started (versionCode 3, channel `production`) |
 | 2026-11-26 | BIO-01 started: eSSL K21 Pro fingerprint device over ZKTeco ADMS push | Plan + status: `docs/BIOMETRIC_INTEGRATION.md`. Android app paused (see `docs/ANDROID_ROADMAP.md`) |
+| 2026-11-26 | **Deployed `4b9b3da` (BIO-02: punches → attendance) to staging and production** at the owner's request; migration `attendance_source` | Prod counts identical before/after; all 13,041 attendance rows `manual`. Found OPS-04 (server restarted abruptly at 08:04 UTC, before this deploy); the K21 stopped polling after it |
 | 2026-11-25 | Fixed MOB-02; MOB-08 partly | `packages/shared`: one estimation engine for web + Android, golden-tested |
 | 2026-11-25 | Zenkar app upgraded to **Expo SDK 58** (RN 0.88, React 19.3) at the owner's request | expo-doctor 20/20, tsc clean, Android bundle OK. `ceo-tasks/` still on SDK 57 |
 | 2026-11-25 | MOB-01 in progress: login, API client, offline cache | API client checked against a real backend: 9/9 |
@@ -158,6 +159,12 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Problem:** `admin` / `admin123` (written in the repo's `TEST_CREDENTIALS.md`, REPO-01) logs into **production**. Combined with OPS-01 (prod has no `JWT_SECRET`, so it uses the public default), anyone who reads the repo can get in.
 - **Fix:** change the admin password on prod (and staging), then OPS-01. Remove `TEST_CREDENTIALS.md` (REPO-01).
 - **Check:** `POST https://order.zenkar.in/api/auth/login` with admin/admin123 → 401.
+
+#### OPS-04 · Cloud server restarts abruptly
+- **Status:** 🔴 Open · **Found:** 2026-11-26 · **Tag:** [Ops]
+- **What:** `last -x` shows reboots at 2026-11-25 17:26 and 20:23 UTC and 2026-11-26 08:04 UTC; the previous boot's journal ends mid-activity (07:57) with no shutdown sequence, so it was a crash, power loss or provider-side hard reset, not a clean reboot. Containers come back on their own (restart policies), but requests in flight fail and the fingerprint device (K21 Pro) stopped polling after the 08:04 restart until it was restarted itself.
+- **Next:** check the hosting provider's console / status for the VPS (maintenance, OOM, host migration); `journalctl -b -1 -p err`; consider an Uptime Kuma check on `/api/health` and on the device's last-seen time.
+- **Check:** `last -x reboot` shows no unplanned reboots for a week.
 
 #### OPS-03 · Deployment procedure doc doesn't match how the servers actually run
 - **Status:** 🔴 Open · **Found:** 2026-11-25
