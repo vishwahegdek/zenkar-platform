@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { Prisma, type BiometricDevice } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import type { DeviceUser, Punch } from './iclock.protocol';
+import { attendanceFromHours, workedHours } from './attendance-rule';
 
 /** Devices not yet enabled that may wait for approval (random internet traffic can't flood the table). */
 const MAX_PENDING_DEVICES = 20;
@@ -92,7 +93,40 @@ export class BiometricService {
       });
       created += res.count;
     }
+    // Attendance for every matched labourer + day in this upload [BIO-02]
+    const days = new Set(punches.filter((p) => byPin.has(p.pin)).map((p) => `${byPin.get(p.pin)}|${p.day}`));
+    for (const key of days) {
+      const [labourerId, day] = key.split('|');
+      await this.applyAttendance(Number(labourerId), day);
+    }
     return created;
+  }
+
+  /**
+   * Set a labourer's attendance for one (Indian-time) day from their punches, by the owner's rule.
+   * Never touches a day set by hand in Labour Entry, nor a settled period (LAB-01). [BIO-02]
+   */
+  async applyAttendance(labourerId: number, day: string): Promise<'set' | 'unchanged' | 'manual' | 'settled' | 'none'> {
+    const date = new Date(`${day}T00:00:00.000Z`);
+    const punches = await this.prisma.biometricPunch.findMany({ where: { labourerId, punchDate: date }, select: { punchedAt: true } });
+    const value = attendanceFromHours(workedHours(punches.map((p) => p.punchedAt)));
+
+    const settlement = await this.prisma.labourSettlement.findFirst({ where: { labourerId }, orderBy: { settlementDate: 'desc' } });
+    if (settlement && date <= settlement.settlementDate) return 'settled';
+
+    const existing = await this.prisma.attendance.findUnique({ where: { labourerId_date: { labourerId, date } } });
+    if (existing?.source === 'manual') return 'manual';
+    if (value === 0) {
+      if (existing) await this.prisma.attendance.delete({ where: { id: existing.id } });
+      return existing ? 'set' : 'none';
+    }
+    if (existing && Number(existing.value) === value) return 'unchanged';
+    await this.prisma.attendance.upsert({
+      where: { labourerId_date: { labourerId, date } },
+      create: { labourerId, date, value, source: 'device' },
+      update: { value, source: 'device' },
+    });
+    return 'set';
   }
 
   async storeUsers(device: BiometricDevice, users: DeviceUser[]) {
@@ -181,13 +215,19 @@ export class BiometricService {
       const taken = await this.prisma.labourer.findFirst({ where: { biometricPin: value, id: { not: labourerId } } });
       if (taken) throw new ConflictException(`Device user ${value} is already ${taken.name}`);
     }
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.labourer.update({ where: { id: labourerId }, data: { biometricPin: value } });
       // Punches follow the device user ID
       await tx.biometricPunch.updateMany({ where: { labourerId, ...(value ? { pin: { not: value } } : {}) }, data: { labourerId: null } });
       if (value) await tx.biometricPunch.updateMany({ where: { pin: value }, data: { labourerId } });
       return { id: updated.id, name: updated.name, biometricPin: updated.biometricPin };
     });
+    // Their punches (earlier ones too) now count as attendance [BIO-02]
+    if (value) {
+      const days = await this.prisma.biometricPunch.findMany({ where: { labourerId }, distinct: ['punchDate'], select: { punchDate: true } });
+      for (const d of days) await this.applyAttendance(labourerId, d.punchDate.toISOString().slice(0, 10));
+    }
+    return result;
   }
 
   /**
@@ -206,10 +246,18 @@ export class BiometricService {
       const key = p.labourerId ? `l${p.labourerId}` : `p${p.pin}`;
       groups.set(key, [...(groups.get(key) ?? []), p]);
     }
+    const stored = await this.prisma.attendance.findMany({
+      where: { date: new Date(`${date}T00:00:00.000Z`), labourerId: { in: punches.map((p) => p.labourerId).filter((x): x is number => x !== null) } },
+    });
     const rows = [...groups.values()].map((list) => {
       const first = list[0];
       const last = list[list.length - 1];
+      const att = first.labourerId ? stored.find((a) => a.labourerId === first.labourerId) : undefined;
       return {
+        /** What the rule gives for these punches */
+        ruleAttendance: attendanceFromHours(workedHours(list.map((p) => p.punchedAt))),
+        /** What's saved for the day (manual or device), if anything */
+        attendance: att ? { value: Number(att.value), source: att.source } : null,
         labourer: first.labourer,
         pin: first.pin,
         punches: list.map((p) => ({ at: p.punchedAt, status: p.status, verify: p.verify })),

@@ -429,6 +429,8 @@ model Attendance {
   labourerId Int      @map("labourer_id")
   date       DateTime @db.Date
   value      Decimal  @db.Decimal(3, 1) // 0.5 or 1.0
+  /// "manual" (Labour Entry) or "device" (worked out from fingerprint punches). The device never changes a manual day. [BIO-02]
+  source     String   @default("manual")
   createdAt  DateTime @default(now()) @map("created_at")
 
   labourer Labourer @relation(fields: [labourerId], references: [id], onDelete: Restrict)

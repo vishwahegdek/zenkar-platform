@@ -65,6 +65,8 @@ export class LabourService {
         name: labourer.name,
         defaultDailyWage: labourer.defaultDailyWage,
         attendance: att ? att.value : 0,
+        // "device" when worked out from fingerprint punches [BIO-02]
+        attendanceSource: att ? att.source : null,
         amount: amount,
         lastSettlementDate: settlement ? settlement.settlementDate : null, // Send back to frontend
       };
@@ -120,12 +122,12 @@ export class LabourService {
               if (Number(existing.value) !== update.attendance) {
                 await tx.attendance.update({
                   where: { id: existing.id },
-                  data: { value: update.attendance } as any,
+                  data: { value: update.attendance, source: 'manual' } as any,
                 });
               }
             } else {
               await tx.attendance.create({
-                data: { labourerId, date, value: update.attendance } as any,
+                data: { labourerId, date, value: update.attendance, source: 'manual' } as any,
               });
             }
           } else {

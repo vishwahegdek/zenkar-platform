@@ -164,7 +164,8 @@ export default function LabourFingerprint() {
           <h2 className="text-sm font-bold uppercase tracking-wide text-gray-500">Device users → labourers</h2>
           <p className="text-sm text-gray-600">
             Each person enrolled on the device has a user ID (the number shown when they punch). Pick which labourer it is. Their punches,
-            earlier ones too, then show up under that labourer.
+            earlier ones too, then show up under that labourer and fill in attendance: first to last punch more than 6 hours = full day,
+            more than 3 hours = half day. A day you set by hand in Labour Entry is never changed, and settled periods are never touched.
           </p>
           {users.length === 0 ? (
             <p className="text-gray-500 text-sm">No one has punched yet.</p>
@@ -245,6 +246,7 @@ export default function LabourFingerprint() {
                     <th className="py-2 pr-2">First in</th>
                     <th className="py-2 pr-2">Last out</th>
                     <th className="py-2 pr-2">Hours</th>
+                    <th className="py-2 pr-2">Attendance</th>
                     <th className="py-2">All punches</th>
                   </tr>
                 </thead>
@@ -255,6 +257,9 @@ export default function LabourFingerprint() {
                       <td className="py-2 pr-2">{time(r.firstIn)}</td>
                       <td className="py-2 pr-2">{r.lastOut ? time(r.lastOut) : <span className="text-red-600">no out punch</span>}</td>
                       <td className="py-2 pr-2">{r.hours != null ? r.hours.toFixed(1) : '—'}</td>
+                      <td className="py-2 pr-2 whitespace-nowrap">
+                        <AttendanceCell row={r} />
+                      </td>
                       <td className="py-2 text-gray-600">{r.punches.map((p) => `${time(p.at)}${STATUS[p.status] ? ` ${STATUS[p.status]}` : ''}`).join(', ')}</td>
                     </tr>
                   ))}
@@ -267,6 +272,21 @@ export default function LabourFingerprint() {
         <SetupHelp compact />
       </div>
     </div>
+  );
+}
+
+const days = (v) => (v === 1 ? 'Full day' : v === 0.5 ? 'Half day' : 'None');
+
+/** What's saved for the day; flags a manual entry that differs from the punches. [BIO-02] */
+function AttendanceCell({ row }) {
+  if (!row.labourer) return <span className="text-gray-400">match first</span>;
+  const saved = row.attendance;
+  if (!saved) return <span className="text-gray-500">{row.ruleAttendance ? days(row.ruleAttendance) : 'None'}{row.lastOut ? '' : ' (no out)'}</span>;
+  if (saved.source === 'device') return <span className="text-green-700 font-semibold">{days(saved.value)} 👆</span>;
+  return (
+    <span className="font-semibold">
+      {days(saved.value)} <span className="text-gray-500 font-normal">(by hand{saved.value !== row.ruleAttendance ? `; punches say ${days(row.ruleAttendance).toLowerCase()}` : ''})</span>
+    </span>
   );
 }
 

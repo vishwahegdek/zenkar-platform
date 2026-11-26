@@ -230,6 +230,11 @@ export default function LabourEntry() {
                     </label>
                   </div>
                   {isSettled && <div className="text-xs text-red-300 mt-1 font-bold">Settled</div>}
+                  {labourer.attendanceSource === 'device' && Number(labourer.attendance) > 0 && (
+                    <div className="text-xs mt-1" style={{ color: theme.tableCellColor, opacity: 0.85 }} title="Set from fingerprint punches. Change it here and save to override.">
+                      👆 from fingerprint
+                    </div>
+                  )}
                 </td>
                 <td className="responsive-padding" style={{ backgroundColor: theme.tableCellBg, color: theme.tableCellColor, padding: '10px', textAlign: 'center', border: '1px solid #ddd' }}>
                   <input 
