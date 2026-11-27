@@ -35,7 +35,6 @@ export default function OrdersScreen() {
   const insets = useSafeAreaInsets();
   const [view, setView] = useState<OrderView>('active');
   const [filter, setFilter] = useState('All');
-  const [searchOpen, setSearchOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
   const search = useDebounced(searchText, 400);
   const searchRef = useRef<ComponentRef<typeof TextInput>>(null);
@@ -49,13 +48,6 @@ export default function OrdersScreen() {
     setFilter('All');
   };
 
-  const toggleSearch = () => {
-    if (searchOpen) setSearchText('');
-    setSearchOpen((o) => !o);
-  };
-  useEffect(() => {
-    if (searchOpen) searchRef.current?.focus();
-  }, [searchOpen]);
 
   const openOrder = useCallback((o: Order) => router.push({ pathname: '/orders/[id]', params: { id: String(o.id) } }), [router]);
   const renderItem = useCallback(
@@ -69,31 +61,38 @@ export default function OrdersScreen() {
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.header}>
         <View style={styles.titleRow}>
-          {searchOpen ? (
-            <TextInput
-              ref={searchRef}
-              style={styles.search}
-              value={searchText}
-              onChangeText={setSearchText}
-              placeholder="Search by customer"
-              placeholderTextColor={colors.textMuted}
-              returnKeyType="search"
-              autoCorrect={false}
-              accessibilityLabel="Search orders by customer name"
-            />
-          ) : (
-            <Text style={styles.title} accessibilityRole="header">
-              Orders
-            </Text>
+          <Text style={styles.title} accessibilityRole="header">
+            Orders
+          </Text>
+        </View>
+        {/* Always visible: customer name, phone or order number [O-9] */}
+        <View style={styles.searchBox}>
+          <Ionicons name="search" size={18} color={colors.textMuted} />
+          <TextInput
+            ref={searchRef}
+            style={styles.search}
+            value={searchText}
+            onChangeText={setSearchText}
+            placeholder="Search name, phone or order no."
+            placeholderTextColor={colors.textMuted}
+            returnKeyType="search"
+            autoCorrect={false}
+            accessibilityLabel="Search orders by customer name, phone or order number"
+          />
+          {searchText.length > 0 && (
+            <Pressable
+              onPress={() => {
+                setSearchText('');
+                searchRef.current?.blur();
+              }}
+              style={styles.clearBtn}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              hitSlop={8}
+            >
+              <Ionicons name="close-circle" size={20} color={colors.textMuted} />
+            </Pressable>
           )}
-          <Pressable
-            onPress={toggleSearch}
-            style={styles.iconBtn}
-            accessibilityRole="button"
-            accessibilityLabel={searchOpen ? 'Close search' : 'Search orders'}
-          >
-            <Ionicons name={searchOpen ? 'close' : 'search'} size={22} color="#374151" />
-          </Pressable>
         </View>
         <View style={styles.tabs} accessibilityRole="tablist">
           {(['active', 'history'] as const).map((v) => (
@@ -217,16 +216,17 @@ const styles = StyleSheet.create({
   header: { backgroundColor: colors.surface, paddingHorizontal: 16, paddingTop: 10, gap: 8 },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 44, gap: 8 },
   title: { fontSize: 22, fontWeight: '700', color: colors.text },
-  search: {
-    flex: 1,
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     height: 44,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#d1d5db',
     paddingHorizontal: 12,
-    fontSize: 16,
-    color: colors.text,
+    borderRadius: 12,
+    backgroundColor: '#f3f4f6',
   },
+  search: { flex: 1, height: 44, fontSize: 16, color: colors.text, paddingVertical: 0 },
+  clearBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   iconBtn: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   tabs: { flexDirection: 'row', gap: 24 },
   tab: { paddingBottom: 10, borderBottomWidth: 3, borderBottomColor: 'transparent', minHeight: 36, justifyContent: 'flex-end' },

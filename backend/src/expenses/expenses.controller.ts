@@ -54,6 +54,7 @@ export class ExpensesController {
   @ApiQuery({ name: 'from', required: false, type: Date })
   @ApiQuery({ name: 'date', required: false, type: Date })
   findAll(
+    @Req() req,
     @Query('categoryId') categoryId?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
@@ -84,10 +85,10 @@ export class ExpensesController {
       ];
     }
 
-    return this.expensesService.findAllExpenses({
-      where,
-      orderBy: { updatedAt: 'desc' },
-    });
+    return this.expensesService.findAllExpenses(
+      { where, orderBy: { updatedAt: 'desc' } },
+      req.user?.userId,
+    );
   }
 
   @Get('categories')
@@ -126,8 +127,8 @@ export class ExpensesController {
   // Payee endpoints moved to ContactsController
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.expensesService.findOne(+id);
+  findOne(@Param('id') id: string, @Req() req) {
+    return this.expensesService.findOne(+id, req.user?.userId);
   }
 
   @Patch(':id')

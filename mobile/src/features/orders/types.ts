@@ -1,3 +1,4 @@
+import type { AccountView } from '@/features/accounts/types';
 // Shapes returned by the backend's /orders endpoints (only the fields the app uses).
 
 export type OrderStatus = 'ENQUIRED' | 'CONFIRMED' | 'DELIVERED' | 'CLOSED' | 'CANCELLED';
@@ -37,6 +38,10 @@ export type Payment = {
   note?: string | null;
   method?: string | null;
   accountId?: number | null;
+  /** Who recorded it, the account with its owner, and whether I may change it [A-4, A-5] */
+  recordedBy?: string | null;
+  account?: AccountView | null;
+  canEdit?: boolean;
 };
 
 export type Order = {

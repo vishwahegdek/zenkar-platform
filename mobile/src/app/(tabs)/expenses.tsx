@@ -122,7 +122,7 @@ export default function ExpensesScreen() {
             expense={e}
             first={i === 0}
             compact={grouped}
-            accountLabel={accounts.labelFor(e.paymentAccountId)}
+            accountLabel={accounts.accountLabel(e.paymentAccount, e.paymentAccountId)}
             onPress={() => openExpense(e)}
           />
         ))}

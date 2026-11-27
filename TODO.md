@@ -95,3 +95,6 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
 
 ## ✅ Done
 - 2026-11-27 · Fresh to-do list started.
+- 2026-11-27 · **A-4 · Everyone sees which account money went to / came from**: order payments and expenses show the account with its owner ("Canara Current · Ganapati") and who recorded them; your own accounts keep your nicknames. Picking an account for a new entry is unchanged (Cash + your own).
+- 2026-11-27 · **A-5 · Only the person who recorded a payment or expense can change it**: others see it read-only, and the server refuses changes from anyone else (web too). First piece of roles: `users.role`, with **Vishwa = owner**, who can change anything. The rule lives in one place (`backend/src/auth/record-access.ts`), so A-2 roles extend it. Old entries without a recorder were given one: the owner of the bank account they used, otherwise Vishwa (`deploy/one-off/20261127_a5_owner_and_recorders.sql`). Labour payments are not covered yet.
+- 2026-11-27 · **O-9 · Always-visible order search**: a permanent search bar on the Orders tab, finding customer name, phone or order number.

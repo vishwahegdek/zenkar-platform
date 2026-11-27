@@ -61,7 +61,12 @@ export default function EditExpenseScreen() {
   }
 
   const e = expense.data;
-  const accountLabel = accounts.labelFor(e.paymentAccountId) ?? 'the account it was paid from';
+  const accountLabel = accounts.accountLabel(e.paymentAccount, e.paymentAccountId) ?? 'the account it was paid from';
+  const foreignAccount =
+    e.paymentAccount && !accounts.isMine(e.paymentAccount.id) ? { id: e.paymentAccount.id, label: e.paymentAccount.label } : null;
+
+  // Someone else's expense: everyone can see it, only they or the owner can change it [A-5]
+  if (e.canEdit === false) return <ReadOnlyExpense expense={e} accountLabel={accountLabel} />;
 
   const save = () => {
     if (saving.current) return;
@@ -115,6 +120,10 @@ export default function EditExpenseScreen() {
           saving={update.isPending}
           saveLabel="Save changes"
           onSave={save}
+          foreignAccount={foreignAccount}
+          banner={
+            e.recordedBy ? <Text style={styles.recordedBy}>Recorded by {e.recordedBy}</Text> : undefined
+          }
         />
       </ScreenContainer>
 
@@ -125,7 +134,7 @@ export default function EditExpenseScreen() {
               {title}
             </Text>
             <Text style={styles.muted}>
-              {[categoryName(e.category), accounts.labelFor(e.paymentAccountId), formatShortDate(e.date)].filter(Boolean).join(' · ')}
+              {[categoryName(e.category), accountLabel, formatShortDate(e.date)].filter(Boolean).join(' · ')}
             </Text>
           </View>
           <Text style={styles.summaryAmount}>{formatINR(amountOf(e))}</Text>
@@ -152,6 +161,42 @@ export default function EditExpenseScreen() {
   );
 }
 
+/** What another user sees for an expense they can't change. [A-5] */
+function ReadOnlyExpense({ expense: e, accountLabel }: { expense: Expense; accountLabel: string }) {
+  const who = e.recordedBy ?? 'someone else';
+  const rows: [string, string | null | undefined][] = [
+    ['Amount', formatINR(amountOf(e))],
+    ['Date', formatShortDate(e.date)],
+    ['Category', categoryName(e.category)],
+    ['Paid from', accountLabel],
+    ['Payee', e.recipient?.name?.trim()],
+    ['Description', e.description?.trim()],
+  ];
+  return (
+    <>
+      <Stack.Screen options={{ title: 'Expense' }} />
+      <ScreenContainer>
+        <View style={styles.readOnly}>
+          {rows
+            .filter(([, v]) => v)
+            .map(([k, v]) => (
+              <View key={k} style={styles.field}>
+                <Text style={styles.fieldLabel}>{k}</Text>
+                <Text style={styles.fieldValue}>{v}</Text>
+              </View>
+            ))}
+          <View style={styles.lockNote}>
+            <Ionicons name="lock-closed-outline" size={16} color={colors.textMuted} />
+            <Text style={styles.muted}>
+              Recorded by {who}. Only {e.recordedBy ?? 'they'} or the owner can change or delete it.
+            </Text>
+          </View>
+        </View>
+      </ScreenContainer>
+    </>
+  );
+}
+
 const styles = StyleSheet.create({
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 24, backgroundColor: colors.background },
   muted: { fontSize: 13, color: colors.textMuted },
@@ -167,4 +212,10 @@ const styles = StyleSheet.create({
   keepText: { fontSize: 16, fontWeight: '500', color: '#374151' },
   delete: { flex: 1, height: 52, borderRadius: 12, backgroundColor: colors.danger, alignItems: 'center', justifyContent: 'center' },
   deleteText: { fontSize: 16, fontWeight: '500', color: '#fff' },
+  recordedBy: { fontSize: 13, color: colors.textMuted },
+  readOnly: { padding: 16, gap: 14 },
+  field: { gap: 2 },
+  fieldLabel: { fontSize: 12, fontWeight: '700', letterSpacing: 0.5, textTransform: 'uppercase', color: colors.textMuted },
+  fieldValue: { fontSize: 16, color: colors.text },
+  lockNote: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', backgroundColor: '#f9fafb', borderRadius: 12, padding: 12 },
 });

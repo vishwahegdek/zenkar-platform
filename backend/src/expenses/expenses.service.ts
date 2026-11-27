@@ -1,5 +1,12 @@
-import { Injectable, ConflictException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  ACCOUNT_VIEW_SELECT,
+  accountView,
+  assertCanChangeRecord,
+  canChangeRecord,
+  loadActor,
+} from '../auth/record-access';
 import { Prisma } from '@prisma/client';
 import { LedgerService } from '../ledger/ledger.service';
 import {
@@ -132,12 +139,15 @@ export class ExpensesService {
     return recipient.id;
   }
 
-  async findAllExpenses(params?: {
-    skip?: number;
-    take?: number;
-    where?: Prisma.ExpenseWhereInput;
-    orderBy?: Prisma.ExpenseOrderByWithRelationInput;
-  }) {
+  async findAllExpenses(
+    params?: {
+      skip?: number;
+      take?: number;
+      where?: Prisma.ExpenseWhereInput;
+      orderBy?: Prisma.ExpenseOrderByWithRelationInput;
+    },
+    viewerId?: number,
+  ) {
     const { skip, take, where, orderBy } = params || {};
     const expenses = await this.prisma.expense.findMany({
       skip,
@@ -147,6 +157,7 @@ export class ExpensesService {
       include: {
         category: true,
         recipient: true,
+        createdBy: { select: { username: true } },
       },
     });
     if (expenses.length === 0) return expenses;
@@ -163,26 +174,59 @@ export class ExpensesService {
     const accountByExpense = new Map(
       credits.map((c) => [c.sourceId, c.accountId]),
     );
-    return expenses.map((e) => ({
-      ...e,
-      paymentAccountId: accountByExpense.get(e.id) ?? null,
-    }));
+    const accounts = await this.prisma.ledgerAccount.findMany({
+      where: { id: { in: [...new Set(credits.map((c) => c.accountId))] } },
+      select: ACCOUNT_VIEW_SELECT,
+    });
+    const accountById = new Map(accounts.map((a) => [a.id, accountView(a)]));
+    const actor = viewerId ? await loadActor(this.prisma, viewerId) : null;
+    return expenses.map(({ createdBy, ...e }) => {
+      const paymentAccountId = accountByExpense.get(e.id) ?? null;
+      return {
+        ...e,
+        paymentAccountId,
+        // Every user sees the account and who recorded it; only they or the owner may change it [A-4, A-5]
+        paymentAccount: paymentAccountId ? accountById.get(paymentAccountId) ?? null : null,
+        recordedBy: createdBy?.username ?? null,
+        ...(viewerId ? { canEdit: canChangeRecord(actor, e.createdById) } : {}),
+      };
+    });
   }
 
-  async findOne(id: number) {
-    const expense = await this.prisma.expense.findUnique({
+  async findOne(id: number, viewerId?: number) {
+    const found = await this.prisma.expense.findUnique({
       where: { id },
       include: {
         category: true,
         recipient: true,
+        createdBy: { select: { username: true } },
       },
     });
-    if (!expense) return expense;
+    if (!found) return found;
+    const { createdBy, ...expense } = found;
     // Expose the account it was paid from so edit forms can preload it [EXP-01]
+    const paymentAccountId = await this.findExpensePaymentAccountId(id);
+    const account = paymentAccountId
+      ? await this.prisma.ledgerAccount.findUnique({ where: { id: paymentAccountId }, select: ACCOUNT_VIEW_SELECT })
+      : null;
+    const actor = viewerId ? await loadActor(this.prisma, viewerId) : null;
     return {
       ...expense,
-      paymentAccountId: await this.findExpensePaymentAccountId(id),
+      paymentAccountId,
+      paymentAccount: accountView(account),
+      recordedBy: createdBy?.username ?? null,
+      ...(viewerId ? { canEdit: canChangeRecord(actor, expense.createdById) } : {}),
     };
+  }
+
+  /** 404 if missing, 403 unless the user recorded it or is the owner. [A-5] */
+  private async assertCanChange(id: number, userId?: number) {
+    const expense = await this.prisma.expense.findUnique({
+      where: { id },
+      select: { createdById: true, createdBy: { select: { username: true } } },
+    });
+    if (!expense) throw new NotFoundException('Expense not found');
+    assertCanChangeRecord(await loadActor(this.prisma, userId), expense, 'expense');
   }
 
   /** The account an expense was paid from = the account on its ledger credit entry. */
@@ -246,6 +290,7 @@ export class ExpensesService {
   }
 
   async updateExpense(id: number, data: any, userId?: number) {
+    await this.assertCanChange(id, userId);
     // Sanitize payload for Prisma
     const updateData: Prisma.ExpenseUpdateInput = {
       amount: data.amount,
@@ -307,6 +352,7 @@ export class ExpensesService {
     // If deleted, record is gone.
     // I'll just keep standard delete and maybe log it if AuditService was used here (it's not injected yet).
     // Since AuditService isn't injected, I'll just ignore userId for remove unless I switch to soft delete.
+    await this.assertCanChange(id, userId);
     const deleted = await this.prisma.$transaction(async (tx) => {
       // Ledger first: if the expense is in a closed books period this throws and nothing is deleted [BE-12]
       await this.ledgerService.deleteEntriesForSource('EXPENSE', id, tx);

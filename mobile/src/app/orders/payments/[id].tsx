@@ -15,7 +15,20 @@ import { apiToYmd, fromYmd, ymd } from '@/lib/dates';
 import { formatINR, formatShortDate } from '@/lib/format';
 import { colors } from '@/theme/colors';
 
-type Row = { key: string; id?: number; amount: string; date: string; accountId: number | null; note: string; legacy?: boolean };
+type Row = {
+  key: string;
+  id?: number;
+  amount: string;
+  date: string;
+  accountId: number | null;
+  note: string;
+  legacy?: boolean;
+  /** Someone else's payment: shown read-only and sent back exactly as it was [A-5] */
+  locked?: boolean;
+  recordedBy?: string | null;
+  /** The account's label when it belongs to someone else [A-4] */
+  foreign?: { id: number; label: string } | null;
+};
 
 const num = (s: string) => Number(s.replace(/,/g, '')) || 0;
 
@@ -31,7 +44,8 @@ export default function EditPaymentsScreen() {
   const order = useOrder(id);
   const sync = useSyncPayments(id);
   const defaultAccountId = useDefaultAccountId();
-  const { cashId } = usePaymentAccounts();
+  const accounts = usePaymentAccounts();
+  const { cashId } = accounts;
   const [rows, setRows] = useState<Row[] | null>(null);
   const [showErrors, setShowErrors] = useState(false);
   const saving = useRef(false);
@@ -49,10 +63,13 @@ export default function EditPaymentsScreen() {
           accountId: p.accountId ?? cashId,
           legacy: p.accountId == null,
           note: p.note ?? '',
+          locked: p.canEdit === false,
+          recordedBy: p.recordedBy,
+          foreign: p.account && !accounts.isMine(p.account.id) ? { id: p.account.id, label: p.account.label } : null,
         })),
       );
     }
-  }, [order.data, rows, cashId]);
+  }, [order.data, rows, cashId, accounts]);
 
   if (!rows || !order.data) {
     return (
@@ -136,6 +153,25 @@ export default function EditPaymentsScreen() {
 
           {rows.map((r, i) => {
             const invalid = showErrors && num(r.amount) > 0 && r.accountId === null;
+            if (r.locked) {
+              const account = r.foreign?.label ?? accounts.labelFor(r.accountId) ?? 'Cash';
+              return (
+                <View key={r.key} style={[styles.card, styles.lockedCard]} accessible accessibilityLabel={`Payment ${i + 1}, ${formatINR(num(r.amount))}, recorded by ${r.recordedBy ?? 'someone else'}. Can't be changed here.`}>
+                  <View style={styles.cardTop}>
+                    <Text style={styles.cardTitle}>Payment {i + 1}</Text>
+                    <Ionicons name="lock-closed-outline" size={17} color={colors.textMuted} />
+                  </View>
+                  <Text style={styles.lockedAmount}>{formatINR(num(r.amount))}</Text>
+                  <Text style={styles.muted}>
+                    {formatShortDate(fromYmd(r.date).toISOString())} · {account}
+                    {r.note ? ` · ${r.note}` : ''}
+                  </Text>
+                  <Text style={styles.legacy}>
+                    Recorded by {r.recordedBy ?? 'someone else'}. Only {r.recordedBy ?? 'they'} or the owner can change it.
+                  </Text>
+                </View>
+              );
+            }
             return (
               <View key={r.key} style={[styles.card, invalid && styles.invalid]}>
                 <View style={styles.cardTop}>
@@ -162,7 +198,7 @@ export default function EditPaymentsScreen() {
                     <Text style={styles.dateText}>{formatShortDate(fromYmd(r.date).toISOString())}</Text>
                   </Pressable>
                 </View>
-                <AccountPicker value={r.accountId} onChange={(accountId) => setRow(r.key, { accountId })} compact />
+                <AccountPicker value={r.accountId} onChange={(accountId) => setRow(r.key, { accountId })} compact foreign={r.foreign} />
                 {invalid && <Text style={styles.error}>Choose the account this was paid to.</Text>}
                 {r.legacy && r.accountId === cashId && <Text style={styles.legacy}>Recorded without an account; counted as Cash.</Text>}
                 <TextInput
@@ -224,6 +260,8 @@ const styles = StyleSheet.create({
   note: { height: 44, borderWidth: 1, borderColor: '#d1d5db', borderRadius: 10, paddingHorizontal: 12, fontSize: 15, color: colors.text },
   error: { color: '#b91c1c', fontSize: 13 },
   legacy: { color: colors.textMuted, fontSize: 12 },
+  lockedCard: { backgroundColor: '#f9fafb', gap: 6 },
+  lockedAmount: { fontSize: 18, fontWeight: '600', color: colors.text },
   add: { height: 48, borderRadius: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: '#93c5fd', backgroundColor: '#f8fbff', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 },
   addText: { color: colors.primary, fontSize: 15, fontWeight: '500' },
   muted: { fontSize: 13, color: colors.textMuted },

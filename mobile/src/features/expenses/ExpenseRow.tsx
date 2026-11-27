@@ -32,13 +32,14 @@ export const ExpenseRow = memo(function ExpenseRow({
   const category = categoryName(e.category);
   const title = payee || description || category;
   const detail = payee && description ? description : null;
-  const meta = [accountLabel, compact ? null : time(e.updatedAt)].filter(Boolean).join(' · ');
+  // Account and who recorded it are visible to everyone [A-4]
+  const meta = [accountLabel, e.recordedBy ? `by ${e.recordedBy}` : null, compact ? null : time(e.updatedAt)].filter(Boolean).join(' · ');
   return (
     <Pressable
       onPress={onPress}
       style={({ pressed }) => [styles.row, !first && styles.divider, pressed && styles.pressed]}
       accessibilityRole="button"
-      accessibilityLabel={`${title}, ${formatINR(amountOf(e))}, ${category}${accountLabel ? `, paid from ${accountLabel}` : ''}. Edit`}
+      accessibilityLabel={`${title}, ${formatINR(amountOf(e))}, ${category}${accountLabel ? `, paid from ${accountLabel}` : ''}${e.recordedBy ? `, recorded by ${e.recordedBy}` : ''}. ${e.canEdit === false ? 'View' : 'Edit'}`}
     >
       <View style={styles.main}>
         <Text style={styles.title} numberOfLines={compact ? 1 : 2}>

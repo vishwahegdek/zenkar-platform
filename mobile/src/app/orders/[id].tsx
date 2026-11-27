@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Badge } from '@/components/ui/Badge';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
+import { usePaymentAccounts } from '@/features/accounts/usePaymentAccounts';
 import { useOrder, useUpdateItemStatus, useUpdateOrderStatus } from '@/features/orders/api';
 import { useItemEstimate } from '@/features/estimates/api';
 import { canEstimate, estimateBadge, hasEstimate, isDoorFrame } from '@/features/estimates/engine';
@@ -54,6 +55,7 @@ export default function OrderDetailsScreen() {
   const query = useOrder(id);
   const updateStatus = useUpdateOrderStatus(id);
   const itemEstimate = useItemEstimate(id);
+  const accounts = usePaymentAccounts();
 
   // Saved straight to the server: the item's price becomes the quote and the order total follows
   const openItemEstimate = (item: OrderItem) =>
@@ -276,15 +278,26 @@ export default function OrderDetailsScreen() {
                   <Text style={styles.sectionActionText}>Edit</Text>
                 </Pressable>
               </View>
-              {payments.map((p) => (
-                <View key={p.id} style={styles.payment}>
-                  <Text style={styles.muted}>
-                    {formatShortDate(p.date)}
-                    {p.note ? ` · ${p.note}` : ''}
-                  </Text>
-                  <Text style={styles.paymentAmount}>{formatINR(p.amount)}</Text>
-                </View>
-              ))}
+              {payments.map((p) => {
+                // Every user sees where the money went and who recorded it [A-4]
+                const account = accounts.accountLabel(p.account, p.accountId) ?? 'Cash';
+                const extra = [p.note?.trim(), p.recordedBy ? `by ${p.recordedBy}` : null].filter(Boolean).join(' · ');
+                return (
+                  <View key={p.id} style={styles.payment} accessible accessibilityLabel={`${formatShortDate(p.date)}, ${formatINR(p.amount)} into ${account}${extra ? `, ${extra}` : ''}`}>
+                    <View style={styles.paymentText}>
+                      <Text style={styles.paymentAccount} numberOfLines={1}>
+                        {formatShortDate(p.date)} · {account}
+                      </Text>
+                      {extra ? (
+                        <Text style={styles.muted} numberOfLines={2}>
+                          {extra}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text style={styles.paymentAmount}>{formatINR(p.amount)}</Text>
+                  </View>
+                );
+              })}
             </View>
           )}
         </ScrollView>
@@ -397,6 +410,8 @@ const styles = StyleSheet.create({
   balance: { fontSize: 17, fontWeight: '700', color: colors.danger },
   payment: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#f3f4f6', paddingHorizontal: 14, paddingVertical: 10 },
   paymentAmount: { fontSize: 15, fontWeight: '500', color: colors.text },
+  paymentText: { flex: 1, gap: 2, paddingRight: 12 },
+  paymentAccount: { fontSize: 14, color: '#374151' },
   bottomBar: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', gap: 10, paddingHorizontal: 16, paddingTop: 12, backgroundColor: colors.surface, borderTopWidth: 1, borderTopColor: colors.border },
   primary: { flex: 1, height: 52, borderRadius: 12, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   primaryText: { color: '#ffffff', fontSize: 16, fontWeight: '500' },

@@ -8,6 +8,8 @@ describe('ExpensesService list extras', () => {
   const prisma = {
     expense: { findMany: jest.fn() },
     ledgerEntry: { findMany: jest.fn() },
+    ledgerAccount: { findMany: jest.fn() },
+    user: { findUnique: jest.fn() },
     expenseCategory: { findMany: jest.fn() },
   };
   let service: ExpensesService;
@@ -25,12 +27,27 @@ describe('ExpensesService list extras', () => {
   });
 
   it('adds paymentAccountId from the ledger credit entries in one query', async () => {
-    prisma.expense.findMany.mockResolvedValue([{ id: 1 }, { id: 2 }]);
+    prisma.expense.findMany.mockResolvedValue([
+      { id: 1, createdById: 2, createdBy: { username: 'Ganapati' } },
+      { id: 2, createdById: 3, createdBy: { username: 'Gayatri' } },
+    ]);
     prisma.ledgerEntry.findMany.mockResolvedValue([{ sourceId: 1, accountId: 30 }]);
-    const rows = await service.findAllExpenses({ where: {} });
+    prisma.ledgerAccount.findMany.mockResolvedValue([
+      { id: 30, name: 'Canara Current', subType: 'BANK', userId: 2, user: { username: 'Ganapati' } },
+    ]);
+    prisma.user.findUnique.mockResolvedValue({ id: 3, role: 'member' });
+    const rows = await service.findAllExpenses({ where: {} }, 3);
     expect(rows).toEqual([
-      { id: 1, paymentAccountId: 30 },
-      { id: 2, paymentAccountId: null },
+      {
+        id: 1,
+        createdById: 2,
+        paymentAccountId: 30,
+        // Gayatri sees Ganapati's account, with the owner added because the name doesn't say it [A-4]
+        paymentAccount: { id: 30, name: 'Canara Current', label: 'Canara Current · Ganapati', subType: 'BANK', ownerId: 2, ownerName: 'Ganapati' },
+        recordedBy: 'Ganapati',
+        canEdit: false,
+      },
+      { id: 2, createdById: 3, paymentAccountId: null, paymentAccount: null, recordedBy: 'Gayatri', canEdit: true },
     ]);
     expect(prisma.ledgerEntry.findMany).toHaveBeenCalledTimes(1);
   });
@@ -54,7 +71,11 @@ describe('ExpensesService update payee', () => {
     ledgerEntry: { findFirst: jest.fn().mockResolvedValue({ accountId: 5 }) },
     ledgerAccount: { findFirst: jest.fn().mockResolvedValue({ id: 20 }) },
   };
-  const prisma = { $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)) };
+  const prisma = {
+    $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    expense: { findUnique: jest.fn().mockResolvedValue({ createdById: 1, createdBy: { username: 'Vishwa' } }) },
+    user: { findUnique: jest.fn().mockResolvedValue({ id: 1, role: 'member' }) },
+  };
   const ledger = { deleteEntriesForSource: jest.fn(), recordDoubleEntry: jest.fn() };
   let service: ExpensesService;
 

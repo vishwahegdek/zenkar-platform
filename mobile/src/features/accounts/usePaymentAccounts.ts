@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import type { AccountView } from './types';
 
 type LedgerAccount = { id: number; name: string; type: string; subType: string };
 type UserSettings = {
@@ -45,11 +46,21 @@ export function usePaymentAccounts() {
   return {
     /** The Cash account: where the server books a payment that has no account. */
     cashId: all.find((a) => a.subType === 'CASH')?.id ?? null,
-    /** Name to show for any account (e.g. the one an expense was paid from), nickname first. */
+    /** Name to show for one of my accounts, nickname first (null if it isn't one of mine). */
     labelFor: (id: number | null | undefined) => {
       const a = id == null ? undefined : all.find((x) => x.id === id);
       return a ? label(a) : null;
     },
+    /**
+     * Name to show for any account on a record: my nickname when it's mine, otherwise the server's
+     * label, which names the owner ("Canara Current · Ganapati"). [A-4]
+     */
+    accountLabel: (view: AccountView | null | undefined, id?: number | null) => {
+      const mine = all.find((x) => x.id === (view?.id ?? id));
+      return mine ? label(mine) : view?.label ?? null;
+    },
+    /** True when the account is one I can pick (Cash or my own). */
+    isMine: (id: number | null | undefined) => id != null && all.some((x) => x.id === id),
     quick: quick.map(toOption),
     more: more.map(toOption),
     isLoading: accounts.isPending || settings.isPending,

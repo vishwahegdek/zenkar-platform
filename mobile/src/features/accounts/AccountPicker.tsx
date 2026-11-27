@@ -8,10 +8,16 @@ export function AccountPicker({
   value,
   onChange,
   compact = false,
+  foreign = null,
 }: {
   value: number | null;
   onChange: (id: number) => void;
   compact?: boolean;
+  /**
+   * The record's current account when it belongs to someone else (shown selected, so editing
+   * keeps it). Picking another chip moves the money to one of my accounts. [A-4]
+   */
+  foreign?: { id: number; label: string } | null;
 }) {
   const accounts = usePaymentAccounts();
   const [showMore, setShowMore] = useState(false);
@@ -25,8 +31,23 @@ export function AccountPicker({
   if (accounts.isLoading) return <ActivityIndicator color={colors.primary} />;
   if (accounts.error) return <Text style={styles.error}>Couldn't load accounts.</Text>;
 
+  const showForeign = foreign !== null && foreign.id === value && !visible.some((a) => a.id === value);
+
   return (
     <View style={styles.wrap} accessibilityRole="radiogroup">
+      {showForeign && (
+        <View
+          style={[styles.chip, compact && styles.compact, styles.selected, styles.foreign]}
+          accessible
+          accessibilityRole="radio"
+          accessibilityState={{ checked: true }}
+          accessibilityLabel={`${foreign.label}, someone else's account. Pick one of yours to change it.`}
+        >
+          <Text style={[styles.text, styles.textSelected]} numberOfLines={1}>
+            {foreign.label}
+          </Text>
+        </View>
+      )}
       {visible.map((a) => {
         const selected = a.id === value;
         return (
@@ -65,5 +86,6 @@ const styles = StyleSheet.create({
   selected: { borderWidth: 2, borderColor: colors.primary, backgroundColor: '#eff6ff' },
   text: { fontSize: 14, fontWeight: '500', color: '#374151' },
   textSelected: { color: '#1d4ed8' },
+  foreign: { borderStyle: 'dashed' },
   error: { color: '#b91c1c', fontSize: 13 },
 });

@@ -1,3 +1,4 @@
+import type { AccountView } from '@/features/accounts/types';
 export type ExpenseCategory = { id: number; name: string; expenseCount?: number };
 
 export type Recipient = { id: number; name: string; contactId?: number | null };
@@ -13,6 +14,10 @@ export type Expense = {
   recipientId: number | null;
   recipient?: Recipient | null;
   paymentAccountId?: number | null;
+  /** The account with its owner, who recorded it, and whether I may change it [A-4, A-5] */
+  paymentAccount?: AccountView | null;
+  recordedBy?: string | null;
+  canEdit?: boolean;
   createdAt: string;
   updatedAt: string;
 };

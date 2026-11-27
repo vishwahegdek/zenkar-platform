@@ -25,6 +25,7 @@ export function ExpenseForm({
   onSave,
   banner,
   footer,
+  foreignAccount = null,
 }: {
   values: ExpenseFormValues;
   onChange: (patch: Partial<ExpenseFormValues>) => void;
@@ -34,6 +35,8 @@ export function ExpenseForm({
   onSave: () => void;
   banner?: ReactNode;
   footer?: ReactNode;
+  /** The expense's account when it belongs to someone else (the owner editing their entry) [A-4] */
+  foreignAccount?: { id: number; label: string } | null;
 }) {
   const insets = useSafeAreaInsets();
   const keyboard = useKeyboardHeight();
@@ -133,7 +136,7 @@ export function ExpenseForm({
 
         <View style={[styles.card, showErrors && errors.account && styles.invalid]}>
           <Text style={styles.label}>Paid from</Text>
-          <AccountPicker value={values.accountId} onChange={(accountId) => onChange({ accountId })} compact />
+          <AccountPicker value={values.accountId} onChange={(accountId) => onChange({ accountId })} compact foreign={foreignAccount} />
           {showErrors && errors.account && <Text style={styles.error}>Choose the account it was paid from.</Text>}
         </View>
 

@@ -22,6 +22,8 @@ model User {
   id          Int      @id @default(autoincrement())
   username    String   @unique
   password    String
+  /// "owner" (can change anyone's records) or "member". First piece of roles (A-5); more roles come with A-2.
+  role        String   @default("member")
   createdAt   DateTime @default(now()) @map("created_at")
   preferences Json?    @map("preferences")
 

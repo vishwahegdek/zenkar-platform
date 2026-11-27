@@ -26,6 +26,13 @@ import {
 import { InventoryService } from '../inventory/inventory.service';
 import { LedgerService } from '../ledger/ledger.service';
 import {
+  ACCOUNT_VIEW_SELECT,
+  accountView,
+  assertCanChangeRecord,
+  canChangeRecord,
+  loadActor,
+} from '../auth/record-access';
+import {
   ORDER_FILTERS,
   countOrdersByFilter,
   resolveOrderFilter,
@@ -502,9 +509,13 @@ export class OrdersService implements OnModuleInit {
       status: statusFilter,
     };
     if (search) {
-      base.customer = {
-        name: { contains: search, mode: 'insensitive' },
-      };
+      // Customer name, phone or order number [O-9]
+      const term = search.trim();
+      base.OR = [
+        { customer: { name: { contains: term, mode: 'insensitive' } } },
+        { customer: { phone: { contains: term.replace(/\s+/g, '') } } },
+        { orderNo: { contains: term, mode: 'insensitive' } },
+      ];
     }
 
     // Server-side chip filter, so it applies across all pages, not just the loaded one [ORD-01]
@@ -676,7 +687,8 @@ export class OrdersService implements OnModuleInit {
     }));
   }
 
-  async findOne(idOrOrderNo: number | string) {
+  /** `viewerId` adds, per payment, who recorded it, its account and whether the viewer may change it. [A-4, A-5] */
+  async findOne(idOrOrderNo: number | string, viewerId?: number) {
     let whereClause: any;
 
     if (
@@ -704,11 +716,24 @@ export class OrdersService implements OnModuleInit {
             product: { include: { category: true } },
           },
         },
-        payments: { orderBy: { date: 'desc' } },
+        payments: {
+          orderBy: { date: 'desc' },
+          include: {
+            createdBy: { select: { username: true } },
+            account: { select: ACCOUNT_VIEW_SELECT },
+          },
+        },
       },
     });
 
     if (order) {
+      const actor = viewerId ? await loadActor(this.prisma, viewerId) : null;
+      if (order.payments) order.payments = order.payments.map(({ account, createdBy, ...p }) => ({
+        ...p,
+        recordedBy: createdBy?.username ?? null,
+        account: accountView(account),
+        ...(viewerId ? { canEdit: canChangeRecord(actor, p.createdById) } : {}),
+      })) as any;
       return this.calculateOrderTotals(order);
     }
     return null;
@@ -992,16 +1017,35 @@ export class OrdersService implements OnModuleInit {
     userId?: number,
   ) {
     const result = await this.prisma.$transaction(async (tx) => {
-      // 1. Get existing payment IDs
+      // 1. Get existing payments
       const existing = await tx.payment.findMany({
         where: { orderId },
-        select: { id: true },
+        select: {
+          id: true,
+          amount: true,
+          date: true,
+          note: true,
+          accountId: true,
+          createdById: true,
+          createdBy: { select: { username: true } },
+        },
       });
       const existingIds = new Set(existing.map((p) => p.id));
 
       const incomingIds = new Set(
         payments.filter((p) => p.id).map((p) => p.id),
       );
+
+      // Someone else's payments may be kept as they are, but not changed or removed. [A-5]
+      const actor = await loadActor(tx, userId);
+      const locked = new Set<number>();
+      for (const e of existing) {
+        if (canChangeRecord(actor, e.createdById)) continue;
+        const incoming = payments.find((p) => p.id === e.id);
+        if (!incoming) assertCanChangeRecord(actor, e, 'payment');
+        else if (paymentChanged(e, incoming)) assertCanChangeRecord(actor, e, 'payment');
+        locked.add(e.id);
+      }
 
       // 2. Delete payments not in incoming list
       const toDelete = [...existingIds].filter((id) => !incomingIds.has(id));
@@ -1019,6 +1063,7 @@ export class OrdersService implements OnModuleInit {
           accountId: p.accountId,
         };
 
+        if (p.id && locked.has(p.id)) continue; // unchanged, not ours: leave it exactly as it is
         if (p.id && existingIds.has(p.id)) {
           await tx.payment.update({
             where: { id: p.id },
@@ -1389,4 +1434,24 @@ export class OrdersService implements OnModuleInit {
 
     return updatedItem;
   }
+}
+
+/**
+ * Did a sync request change this stored payment? Used only for payments the sender may not
+ * change; those are never written, so this decides "keep it as is" vs "refuse". It is lenient
+ * where clients differ but nothing is really changed: dates may come back up to a day apart
+ * (UTC vs Indian day), and a payment stored without an account may come back as Cash. [A-5]
+ */
+export function paymentChanged(
+  stored: { amount: unknown; date: Date; note: string | null; accountId: number | null },
+  incoming: { amount: number; date: string; note?: string | null; accountId?: number | null },
+): boolean {
+  const dayMs = 24 * 60 * 60 * 1000;
+  const dateMoved = Math.abs(new Date(stored.date).getTime() - new Date(incoming.date).getTime()) > dayMs + 60 * 60 * 1000;
+  return (
+    Math.abs(Number(stored.amount) - Number(incoming.amount)) > 0.001 ||
+    dateMoved ||
+    (stored.note || '').trim() !== (incoming.note || '').trim() ||
+    (stored.accountId != null && (incoming.accountId ?? null) !== stored.accountId)
+  );
 }

@@ -112,7 +112,12 @@ describe('OrdersService', () => {
             AND: [
               expect.objectContaining({
                 isDeleted: false,
-                customer: { name: { contains: 'ravi', mode: 'insensitive' } },
+                // Name, phone or order number [O-9]
+                OR: [
+                  { customer: { name: { contains: 'ravi', mode: 'insensitive' } } },
+                  { customer: { phone: { contains: 'ravi' } } },
+                  { orderNo: { contains: 'ravi', mode: 'insensitive' } },
+                ],
               }),
               { deliveryStatus: 'READY' },
             ],

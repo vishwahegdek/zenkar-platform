@@ -150,8 +150,8 @@ export class OrdersController {
   @ApiOperation({ summary: 'Retrieve a specific order by ID or Order Number' })
   @ApiResponse({ status: 200, description: 'The order details.' })
   @ApiResponse({ status: 404, description: 'Order not found.' })
-  findOne(@Param('idOrOrderNo') idOrOrderNo: string) {
-    return this.ordersService.findOne(idOrOrderNo);
+  findOne(@Param('idOrOrderNo') idOrOrderNo: string, @Req() req) {
+    return this.ordersService.findOne(idOrOrderNo, req.user?.userId);
   }
 
   @Patch(':id')
