@@ -48,6 +48,10 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
   Done when: each supplier shows bought, paid and due, and a payment lowers the due.
 - [ ] **E-3 · Monthly picture**: spending by category, compared with last month.
   Done when: the month view shows each category's total and the change from last month.
+- [ ] **E-6 · Expenses from bank SMS**: the app reads the phone's bank / UPI SMS ("debited ₹2,500 … to …"), sends each transaction to the server as **pending**, and the same user approves it as an expense (picks the category, adjusts the payee) or dismisses it. Nothing becomes an expense without approval.
+  Done when: a new debit SMS shows up in an "To approve" list within a minute; approving creates a normal expense from the right account; the same SMS never creates two entries; personal / non-bank messages are never sent to the server.
+  Notes: Android only, and it needs the SMS permission, which Google Play allows only for SMS apps. That's fine for our directly installed APK, but it rules out a Play Store listing with this feature. It needs a new APK (a native module, not an over-the-air update). Each bank's SMS format differs, so start with the banks we actually use.
+  To decide: which banks / UPI apps; one phone or several (each user approves their own); should **credits** (money received) also come in, to match against order payments later?
 
 ### Ideas
 - **E-4 · Regular expenses**: rent, electricity and salaries, reminded or filled in each month.
