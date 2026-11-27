@@ -62,14 +62,16 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
 ## 👷 Labour: attendance to payday
 
 ### Now
-- [ ] **L-1 · Labour in the app**: daily attendance on the phone, filled in from the fingerprint device; I only fix the exceptions (one punch, absent, late).
-  Done when: the Labour tab shows today's people with in/out times and full / half / absent, flags the exceptions, and a change saves as a manual entry. It must match the web's daily entry.
-- [ ] **L-6 · Three labour sections**: every labourer belongs to one section: **Beeboxes**, **Woodworking** or **Sawmill**. Daily entry, payday and reports can be shown per section or all together, with section totals.
-  Done when: each labourer has a section (set on the person, changeable), and the daily screen groups people by section with a count per section.
-  To decide: can one person work in two sections (e.g. Sawmill in the morning)? Is the wage rate per person or per section?
+- [ ] **L-1 · Labour in the app**: daily attendance and cash, and the person report, on the phone. **Same layout as the web's screens**, because the people who use them daily know where everything is; don't move things around.
+  - **Auto-save:** no Save button. Every tick and cash amount saves by itself, with a small saved / not-saved mark per row. Cash saves when typing stops.
+  - **Grouped:** **Sawmill** (no fingerprint device there) and **Factory floor**, split into **Present** and **Absent** (present = punched in on the fingerprint or marked present). Rows don't jump between groups while someone is entering: groups are refreshed on opening, pull-to-refresh or a date change.
+  - **Unchanged:** the fingerprint in/out line, "from fingerprint" and settled-day lock work as today. Daily cash can be changed by anyone (not under A-5).
+  Done when: the same day shows the same attendance and cash in the app and on the web; every change survives closing the app straight after; settled days can't be changed.
+- [ ] **L-6 · Groups and section allocation**: each person has a fixed group, **Sawmill** or **Factory floor** (set in Manage). Factory-floor people move between **Beeboxes** and **Woodworking** during the day, so the **owner allocates their attended days later** (the same day or at the end of the week). A day can be split (e.g. ½ Beeboxes + ½ Woodworking), and a whole week can be allocated in one go and then the odd day fixed. Unallocated days show as "Not allocated yet". Owner only.
+  Done when: every person has a group; for any week the owner can see and set each factory-floor person's days per section; labour days and wage cost per section show for a week or month.
 
 ### Next
-- [ ] **L-7 · Who is working on what (Woodworking)**: assign a woodworking labourer to **an order** or to **a stock product** (from Products). The assignment carries on day after day until the work is done, or until I move them to something more urgent. Moving keeps the history.
+- [ ] **L-7 · Who is working on what (Woodworking)**: assign a woodworking labourer to **an order** or to **a stock product** (from Products). The assignment carries on day after day until the work is done, or until I move them to something more urgent. Moving keeps the history. Built on the L-6 allocation: a Woodworking allocation can also name the order or product, so one record gives both section cost and order cost.
   Done when: from an order (or a product) I can see who is on it now and who worked on it on which days; from a person I can see what they are on and what they did; moving someone takes one tap and starts from that day.
   To decide: assign to the whole order or to one item in it? On a day split between two jobs, count half and half? When a stock item is finished, record how many were made (towards stock counts later)?
   Feeds A-1 (labour cost per order) and O-8 (the production view can show who is on each order).
@@ -81,6 +83,7 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
 ### Ideas
 - **L-4 · Wage slip on WhatsApp**: each worker sees their days and pay.
 - **L-5 · Piece-rate / contract work**: carving or jobs paid per piece instead of per day.
+- **L-8 · "Clear" settlements**: settle a person with the balance set to zero (the difference written off) instead of carried forward. The server supports it, the web has no button, and all recent settlements are carry-forward. Low priority: how it should work in practice (when to write off, who decides) is not clear yet.
 
 ---
 

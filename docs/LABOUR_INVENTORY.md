@@ -97,7 +97,11 @@ Man-days, attendance rate, trend, regularity per person, amount paid, for a date
 - **Manage:** add or edit a person with name, wage and section; remove.
 - **Stays on the web:** fingerprint admin and analytics.
 
-## Questions for the owner
-1. Can one person work in **two sections**? Is the wage per person (as today) or per section?
-2. Should **Clear** settlements be possible from the app, or only carry-forward (as all recent ones are)?
-3. Should the **daily cash** follow A-5 (only the person who entered it, or the owner, can change it)?
+## Owner's decisions (2026-11-27)
+- **Keep the attendance and report screens' layout as it is** on the web. The people who use them daily rely on where things are. The app copies the layout and changes only:
+  - **Auto-save** (no Save button).
+  - **Grouping:** Sawmill (no fingerprint device) and Factory floor, which is split into Present and Absent.
+- **Groups:** Sawmill people are separate and fixed. Beeboxes and Woodworking share one factory floor and people move between them, sometimes several times a day. So the section is **not** fixed on the person: the **owner allocates** attended days to Beeboxes / Woodworking later, by day or by week, with split days allowed (L-6). This becomes the base for L-7 (orders / stock products).
+- **Daily cash** can be changed by anyone (not under A-5).
+- **Clear settlements:** kept in the to-do (L-8) with low priority; the app does carry-forward only.
+- Superseded by the above: the "What changes for the app" proposal (big buttons, exceptions on top, totals) is **not** wanted for daily entry; the layout stays.
