@@ -89,7 +89,7 @@ Man-days, attendance rate, trend, regularity per person, amount paid, for a date
   - Daily entry is grouped by section, with a count per section and a "No section" group until everyone is assigned.
 - **Daily entry in the app:**
   - **Big buttons:** Absent / ½ / Full instead of tiny checkboxes.
-  - **Fingerprint shown first:** in–out times, and the suggested day filled in from the punches.
+  - **Fingerprint shown first:** in–out times, and the day the device already filled in (the server does that automatically, BIO-02), marked as from fingerprint.
   - **Exceptions on top:** one punch only, no punch but marked present, and fingerprint vs manual disagreements.
   - **Totals:** present count and cash paid today.
   - **Safety:** an unsaved-changes guard, and settled rows locked and labelled.
@@ -101,4 +101,3 @@ Man-days, attendance rate, trend, regularity per person, amount paid, for a date
 1. Can one person work in **two sections**? Is the wage per person (as today) or per section?
 2. Should **Clear** settlements be possible from the app, or only carry-forward (as all recent ones are)?
 3. Should the **daily cash** follow A-5 (only the person who entered it, or the owner, can change it)?
-4. Should daily entry **pre-fill** attendance from the fingerprint (still editable), or only show the punches and let people tick?
