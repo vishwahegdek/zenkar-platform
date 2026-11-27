@@ -164,6 +164,17 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Status:** 🔴 Open · **Found:** 2026-11-26 · **Tag:** [Ops]
 - **What:** `last -x` shows reboots at 2026-11-25 17:26 and 20:23 UTC and 2026-11-26 08:04 UTC; the previous boot's journal ends mid-activity (07:57) with no shutdown sequence, so it was a crash, power loss or provider-side hard reset, not a clean reboot. Containers come back on their own (restart policies), but requests in flight fail and the fingerprint device (K21 Pro) stopped polling after the 08:04 restart until it was restarted itself.
 - **Next:** check the hosting provider's console / status for the VPS (maintenance, OOM, host migration); `journalctl -b -1 -p err`; consider an Uptime Kuma check on `/api/health` and on the device's last-seen time.
+- **Investigation (2026-11-27, read-only):**
+  - **Long-standing, not new:** `last -x` holds **260 boots**, about one every 1–2 days since at least late September 2026, and **none has a shutdown record**.
+  - **Same shape every time:** the logs stop mid-activity with no kernel error. There is no OOM, panic, hung task, lockup or disk error, and memory pressure is near zero (3.8 GB RAM, about 1.4 GB used). The machine then boots fresh **about 7 minutes later**: 05:03→05:10 (11-23), 14:40→14:47 (11-24), 17:19→17:26 and 20:16→20:23 (11-25), 07:57→08:04 (11-26). nginx traffic confirms the server was up until those last lines.
+  - This looks like the VM **freezing or being hard-reset from the host** (KVM/QEMU, 1 vCPU), with the host restarting it after a timeout. Nothing in the guest asks for a reboot: unattended-upgrades does not reboot, there is no reboot cron, and `/var/run/reboot-required` is absent.
+  - **The server has never been updated:** the kernel is still `6.8.0-31` (the Ubuntu 24.04 release kernel, April 2024), `6.8.0-124` is available, and **345 packages** are upgradable.
+  - Note: `journalctl --list-boots` "last entry" times are wrong for older boots; use the tail of `journalctl -b <n>` instead.
+- **Fix plan:**
+  1. Ask the provider to check the host and VM logs at the crash times above. A host-side reset can only be explained by them.
+  2. Planned update (`apt full-upgrade` with the new kernel) plus one reboot at a quiet hour. About 3 minutes of downtime; containers come back on their own.
+  3. Alerts from **outside** this server: Uptime Kuma runs on it, so it cannot report the server being down. Also a device "last heard" check.
+  4. If freezes continue on the new kernel: `kernel.panic` / `softdog` watchdog so a freeze reboots in seconds instead of about 7 minutes, and/or a move to another host or plan.
 - **Check:** `last -x reboot` shows no unplanned reboots for a week.
 
 #### OPS-03 · Deployment procedure doc doesn't match how the servers actually run
