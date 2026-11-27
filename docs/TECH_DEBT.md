@@ -175,6 +175,11 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
   2. Planned update (`apt full-upgrade` with the new kernel) plus one reboot at a quiet hour. About 3 minutes of downtime; containers come back on their own.
   3. Alerts from **outside** this server: Uptime Kuma runs on it, so it cannot report the server being down. Also a device "last heard" check.
   4. If freezes continue on the new kernel: `kernel.panic` / `softdog` watchdog so a freeze reboots in seconds instead of about 7 minutes, and/or a move to another host or plan.
+- **Progress (2026-11-27):**
+  - **Update scheduled** at the owner's request for **2026-11-27 23:00 IST** (17:30 UTC). It runs as systemd timer `zenkar-server-update.timer`, which survives a crash before then, using `/usr/local/sbin/zenkar-server-update.sh`.
+  - The script runs `pg_dump` of production and staging first and aborts if a backup fails. It then runs `apt full-upgrade` (356 packages, none removed in the dry run, configs kept), disables the timer, and reboots **only if the upgrade succeeded**.
+  - Log: `/home/vishwa/server-update-20261127.log`.
+  - **Monitoring:** the owner's Uptime Kuma on the shop **Raspberry Pi** runs outside the server and can watch it. Added `GET /api/health/devices` (`65ac44f`), which returns 503 when an enabled fingerprint device is silent for more than `maxMinutes` (default 10).
 - **Check:** `last -x reboot` shows no unplanned reboots for a week.
 
 #### OPS-03 · Deployment procedure doc doesn't match how the servers actually run
