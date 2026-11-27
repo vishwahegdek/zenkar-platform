@@ -1,5 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsString, IsNotEmpty, IsNumber } from 'class-validator';
+import { IsString, IsNotEmpty, IsNumber, IsIn, IsOptional } from 'class-validator';
+
+export const WORK_GROUPS = ['SAWMILL', 'FACTORY'] as const;
+export type WorkGroup = (typeof WORK_GROUPS)[number];
 
 export class CreateLabourerDto {
   @ApiProperty({ example: 'John Doe', description: 'Name of the labourer' })
@@ -13,4 +16,14 @@ export class CreateLabourerDto {
   })
   @IsNumber()
   defaultDailyWage: number;
+
+  @ApiProperty({
+    required: false,
+    nullable: true,
+    enum: WORK_GROUPS,
+    description: 'Sawmill or Factory floor (L-1); null clears it, absent keeps it',
+  })
+  @IsOptional()
+  @IsIn(WORK_GROUPS)
+  workGroup?: WorkGroup | null;
 }

@@ -15,7 +15,7 @@
 | Expenses | Book (Day / Week / Month / Custom, totals, category chips, search, per-day subtotals, paid-from account), New / Edit / Delete, payee picker, categories | `cd3dabc` |
 | Release | Zenkar icon + splash; EAS project linked (owner `vishwahegdek`); profiles `preview` (APK → staging), `production` (AAB), **`production-apk`** (APK → production); over-the-air updates (expo-updates, `runtimeVersion: appVersion`); server chosen by update channel (`mobile/src/lib/config.ts`); login / cache / drafts kept per server | `c1359a8`, `6f5f270`, `af853e7` |
 
-**Labour tab:** still "coming soon".
+| Labour (L-1, 2026-11-27) | **Same layout and colours as the web's Labour Entry / Report** (owner's decision: the daily users know them by heart). Labour Entry: date ‹ ›, Name · Att. (½ / 1) · Cash, fingerprint in–out line, "from fingerprint", settled-day lock; **auto-save** (no Save button; per-row saved mark, cash saves 1 s after typing stops, retries when offline, saves on close); grouped **Sawmill** / **Factory floor · Present** / **Absent** (frozen while entering; pull down to regroup). Person report (current period or a past settlement, opening balance, Work / Paid / Balance, Close Report = carry forward, Record Payment from any account), Settlement History, Manage (name, wage, group). Fingerprint admin and Analytics stay on the web | `git log --grep=L-1` |
 
 ### Server state
 - Backend + web at **`ecdb227`** on staging and production (2026-11-26). Nothing is waiting to deploy.

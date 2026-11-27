@@ -62,7 +62,7 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
 ## 👷 Labour: attendance to payday
 
 ### Now
-- [ ] **L-1 · Labour in the app**: daily attendance and cash, and the person report, on the phone. **Same layout as the web's screens**, because the people who use them daily know where everything is; don't move things around.
+- [ ] **L-1 · Labour in the app** *(built 2026-11-27, waiting to deploy)*: daily attendance and cash, and the person report, on the phone. **Same layout as the web's screens**, because the people who use them daily know where everything is; don't move things around.
   - **Auto-save:** no Save button. Every tick and cash amount saves by itself, with a small saved / not-saved mark per row. Cash saves when typing stops.
   - **Grouped:** **Sawmill** (no fingerprint device there) and **Factory floor**, split into **Present** and **Absent** (present = punched in on the fingerprint or marked present). Rows don't jump between groups while someone is entering: groups are refreshed on opening, pull-to-refresh or a date change.
   - **Unchanged:** the fingerprint in/out line, "from fingerprint" and settled-day lock work as today. Daily cash can be changed by anyone (not under A-5).

@@ -30,14 +30,14 @@ describe('LabourService', () => {
       mockPrismaService.labourer.create.mockResolvedValue(created);
 
       expect(await service.createLabourer(data)).toEqual(created);
-      expect(mockPrismaService.labourer.create).toHaveBeenCalledWith({ data });
+      expect(mockPrismaService.labourer.create).toHaveBeenCalledWith({ data: { ...data, workGroup: null } });
     });
   });
 
   describe('getDailyView', () => {
     it('should return aggregated view', async () => {
       const date = new Date('2025-01-01');
-      const labourers = [{ id: 1, name: 'L1', defaultDailyWage: 500 }];
+      const labourers = [{ id: 1, name: 'L1', defaultDailyWage: 500, workGroup: 'FACTORY', biometricPin: '7' }];
       const attendances = [{ labourerId: 1, value: 1 }];
       const expenses = [{ labourerId: 1, amount: 200 }];
       const settlements = [];
@@ -55,8 +55,12 @@ describe('LabourService', () => {
         name: 'L1',
         defaultDailyWage: 500,
         attendance: 1,
+        attendanceSource: undefined,
         amount: 200,
         lastSettlementDate: null,
+        // L-1: group and whether they're on the fingerprint device
+        workGroup: 'FACTORY',
+        hasFingerprint: true,
       });
     });
   });

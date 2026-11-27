@@ -378,6 +378,10 @@ model Labourer {
   biometricPin     String?          @unique @map("biometric_pin")
   biometricPunches BiometricPunch[]
 
+  /// Fixed group on the floor: "SAWMILL" or "FACTORY" (null = not set yet). Factory-floor days are
+  /// allocated to Beeboxes / Woodworking later by the owner (L-6). Groups the daily entry (L-1).
+  workGroup String? @map("work_group")
+
   @@map("labourers")
 }
 

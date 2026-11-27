@@ -38,7 +38,11 @@ export default function TabsLayout() {
         // Draws its own header (search, period switcher)
         options={{ title: 'Expenses', headerShown: false, tabBarIcon: tabIcon('receipt-outline') }}
       />
-      <Tabs.Screen name="labour" options={{ title: 'Labour', tabBarIcon: tabIcon('people-outline') }} />
+      <Tabs.Screen
+        name="labour"
+        // Draws the web's own Labour Entry header (L-1)
+        options={{ title: 'Labour', headerShown: false, tabBarIcon: tabIcon('people-outline') }}
+      />
       <Tabs.Screen name="more" options={{ title: 'More', tabBarIcon: tabIcon('ellipsis-horizontal') }} />
     </Tabs>
   );

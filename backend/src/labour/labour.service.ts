@@ -67,6 +67,9 @@ export class LabourService {
         attendance: att ? att.value : 0,
         // "device" when worked out from fingerprint punches [BIO-02]
         attendanceSource: att ? att.source : null,
+        // Groups the app's daily entry: Sawmill / Factory floor; Sawmill has no fingerprint device [L-1]
+        workGroup: labourer.workGroup,
+        hasFingerprint: !!labourer.biometricPin,
         amount: amount,
         lastSettlementDate: settlement ? settlement.settlementDate : null, // Send back to frontend
       };
@@ -504,19 +507,24 @@ export class LabourService {
     return reportData;
   }
 
-  async createLabourer(data: { name: string; defaultDailyWage: number }) {
+  async createLabourer(data: {
+    name: string;
+    defaultDailyWage: number;
+    workGroup?: string | null;
+  }) {
     return this.prisma.labourer.create({
       data: {
         // userId,
         name: data.name,
         defaultDailyWage: data.defaultDailyWage,
+        workGroup: data.workGroup ?? null,
       },
     });
   }
 
   async updateLabourer(
     id: number,
-    data: { name: string; defaultDailyWage: number },
+    data: { name: string; defaultDailyWage: number; workGroup?: string | null },
   ) {
     // Ensure specific user owns it - REMOVED for shared access
     const existing = await this.prisma.labourer.findFirst({ where: { id } });
@@ -528,6 +536,8 @@ export class LabourService {
         data: {
           name: data.name,
           defaultDailyWage: data.defaultDailyWage,
+          // absent = keep (the web's Manage doesn't send it); null = clear [L-1]
+          ...(data.workGroup !== undefined ? { workGroup: data.workGroup } : {}),
         },
       });
       // Keep Ledger Account name in sync
