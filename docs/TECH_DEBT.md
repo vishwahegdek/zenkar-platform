@@ -148,14 +148,18 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
 - **Check:** `grep -rn "dev_secret_key_change_me\|dummy_client_secret" backend/src` → nothing.
 
 #### OPS-01 · Server `.env` very likely uses the public default JWT secret
-- **Status:** 🔴 Open, deferred by decision (2026-11-25: "we will fix them later"; server access is limited to the owner) · **Found:** 2026-11-25
+- **Status:** ✅ Fixed 2026-11-27 · **Found:** 2026-11-25
+- **Was:** neither server's `.env` had `JWT_SECRET`, so both used the public legacy default, and a token from staging was also valid on production.
+- **Done:** each environment's `.env` got its **own** random key (`openssl rand -base64 48`, generated on the server and never displayed). `.env` files are now mode 600; the earlier versions are in `~/env-backups/`. Both redeployed.
+- **Verified:** no `INSECURE` warning at start-up; a token signed with the old default → 401; a staging token on production → 401; a fresh login → 200; prod counts unchanged. Everyone was logged out once. `GOOGLE_CLIENT_*` are still in the `.env` files (BE-13).
 - **Why:** The local `backend/.env` had `JWT_SECRET=dev_secret_key_change_me` (the old code fallback, visible in git history), and `deploy/DEPLOYMENT_REFERENCE.md` says to SCP the local `.env` to the server. If prod has that value, anyone who knows it can forge a login token. The backend keeps starting regardless (BE-04 only warns).
 - **Also:** production and staging both use `env_file: ../../.env`; check whether they share one file and secret (a staging token would then work on prod). Use a different secret per environment.
 - **Fix (on the server, per environment):** `openssl rand -base64 48` → set `JWT_SECRET=...` in that environment's `.env` → deploy. Rotating logs everyone out once (tokens last 7 days). Remove the now-unused `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` while there (BE-13).
 - **Check (on the server):** `grep -c '^JWT_SECRET=dev_secret_key_change_me' <path>/.env` → `0` for every environment, and the backend container stays up after deploy.
 
 #### OPS-02 · Production accepts the documented default admin password
-- **Status:** 🔴 Open · **Found:** 2026-11-25 (post-deploy smoke test) · *(deferred with OPS-01 by the owner's decision)*
+- **Status:** ✅ Fixed 2026-11-27 · **Found:** 2026-11-25 (post-deploy smoke test)
+- **Done:** the owner confirmed `admin` is unused. On production and staging it got a random 48-byte password, bcrypt-hashed inside the backend container and never stored or shown, so the account stays (records keep their links) but cannot log in. `admin`/`admin123` → 401 on both. `prisma/seed.ts` only creates `admin` when it is missing and deploys don't run it, so it can't come back. `TEST_CREDENTIALS.md` now says the password is for local databases only. There is no change-password screen yet; the family accounts' passwords were not checked.
 - **Problem:** `admin` / `admin123` (written in the repo's `TEST_CREDENTIALS.md`, REPO-01) logs into **production**. Combined with OPS-01 (prod has no `JWT_SECRET`, so it uses the public default), anyone who reads the repo can get in.
 - **Fix:** change the admin password on prod (and staging), then OPS-01. Remove `TEST_CREDENTIALS.md` (REPO-01).
 - **Check:** `POST https://order.zenkar.in/api/auth/login` with admin/admin123 → 401.

@@ -97,4 +97,4 @@ sudo -E ./deploy/deploy_remote.sh production
 1.  **NEVER** delete `~/zenkar-platform-production/pgdata`. Thivs is the production database.
 2.  **NEVER** run `docker-compose down -v` in Production (it deletes volumes).
 3.  **ALWAYS** check which folder you are in (`pwd`) before running docker commands.
-4.  **NEVER** hardcode secrets (API Keys, DB Passwords) in `docker-compose.yml`. Always use `.env` files and SCP the local `.env` to the server location relative to the compose file (e.g. `deploy/staging/.env`).
+4.  **NEVER** hardcode secrets (API Keys, DB Passwords) in `docker-compose.yml`. Always use `.env` files. Each server environment has its own `~/zenkar_platform_<env>/.env` (mode 600, read via `env_file: ../../.env`) holding its **own `JWT_SECRET`** (since 2026-11-27, OPS-01). **Never copy the local `.env` over a server's `.env`**: that would remove its key and log everyone in with the public default. To change a value, edit that one line on the server. Backups of earlier versions are in `~/env-backups/`.
