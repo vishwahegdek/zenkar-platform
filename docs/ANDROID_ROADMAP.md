@@ -30,7 +30,7 @@ Keyboard fix for sheets, items table + notes, Expenses, Edit order / Edit paymen
 3. **Before giving the app to family:** OPS-02 (production accepts `admin` / `admin123`), OPS-01 (servers sign logins with the public default JWT secret; changing it logs everyone out once).
 4. **v1.0 to family:** production APK on each phone.
 
-Sending a fix without a new APK (JavaScript-only changes): `npx eas-cli@latest update --channel production --message "…" --environment production`. A new APK is needed for native changes (new native packages, icon, Expo SDK upgrade); bump `version` in `app.json` then.
+Sending a fix without a new APK (JavaScript-only changes): `npx eas-cli@latest update --channel production --environment production --platform android --message "…"` (`--platform android` is required: the project has no web build). A new APK is needed for native changes (new native packages, icon, Expo SDK upgrade); bump `version` in `app.json` then.
 
 ### Open decisions / deferred
 - **Estimates:** creating or editing saved estimates and product (catalog) estimates in the app (web only for now); smart templates for other standard products (beds, dining sets…); generic estimator questions: one wood per estimate, consumables only as lump sums, fixed margin formula (15% wood + fitting + finishing). Is the added Carving Yes/No row on Door Frame OK?
