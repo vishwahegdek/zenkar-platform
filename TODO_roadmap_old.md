@@ -1,3 +1,5 @@
+> **Outdated, kept for reference (2026-11-27).** The current to-do list is [TODO.md](TODO.md).
+
 # Project Roadmap
 
 Future enhancements for the Zenkar Platform.
