@@ -24,6 +24,12 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
   Done when: a quote can be shared from an Enquired order, and "Confirm" changes it without retyping.
 - [ ] **O-4 · Bill and receipt on WhatsApp**: a proper invoice for an order, and a receipt for each payment.
   Done when: both can be shared as PDF from the order screen, with the shop's name, the items, the payments and the balance.
+- [ ] **O-7 · Orders for a date range**: filter the orders list by a from–to range (e.g. last month, or 1–15 Nov), together with the existing status chips and search.
+  Done when: picking a range shows only orders in it; the counts and the outstanding total follow the range; quick picks for Today / This week / This month / Last month.
+  To decide: order date or delivery date (or a switch for both).
+- [ ] **O-8 · Production view**: a separate screen for the production person with what to make and where it goes, and **no money**: order items, quantities, per-item notes, estimate details (sizes, wood), delivery date, delivery address and contact, and status. No prices, totals, payments or balances.
+  Done when: a production login sees only this view, and the server sends it no amounts at all. Hiding them on screen is not enough; needs A-2.
+  To decide: can the production person change status (In Prod → Ready) or the delivery status?
 
 ### Ideas
 - **O-5 · Photos on an order**: the customer's design reference, then the finished piece.
@@ -54,8 +60,15 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
 ### Now
 - [ ] **L-1 · Labour in the app**: daily attendance on the phone, filled in from the fingerprint device; I only fix the exceptions (one punch, absent, late).
   Done when: the Labour tab shows today's people with in/out times and full / half / absent, flags the exceptions, and a change saves as a manual entry. It must match the web's daily entry.
+- [ ] **L-6 · Three labour sections**: every labourer belongs to one section: **Beeboxes**, **Woodworking** or **Sawmill**. Daily entry, payday and reports can be shown per section or all together, with section totals.
+  Done when: each labourer has a section (set on the person, changeable), and the daily screen groups people by section with a count per section.
+  To decide: can one person work in two sections (e.g. Sawmill in the morning)? Is the wage rate per person or per section?
 
 ### Next
+- [ ] **L-7 · Who is working on what (Woodworking)**: assign a woodworking labourer to **an order** or to **a stock product** (from Products). The assignment carries on day after day until the work is done, or until I move them to something more urgent. Moving keeps the history.
+  Done when: from an order (or a product) I can see who is on it now and who worked on it on which days; from a person I can see what they are on and what they did; moving someone takes one tap and starts from that day.
+  To decide: assign to the whole order or to one item in it? On a day split between two jobs, count half and half? When a stock item is finished, record how many were made (towards stock counts later)?
+  Feeds A-1 (labour cost per order) and O-8 (the production view can show who is on each order).
 - [ ] **L-2 · Payday sheet**: for a week or month, days × rate − advances = amount to pay, per person; settle with one tap.
   Done when: the sheet matches the web's settlement for the same period, and settling records the payout.
 - [ ] **L-3 · Advances and loans**: give an advance, see what each person owes, and recover it from wages.
@@ -70,8 +83,8 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
 ## 🔗 Ties the three together
 
 ### Ideas
-- **A-1 · Profit per order**: sale price − materials (E-5) − labour on that order. Shows which products and customers make money. Needs E-5 and a way to put labour time on orders.
-- **A-2 · Family roles**: who can see money and who only enters attendance.
+- **A-1 · Profit per order**: sale price − materials (E-5) − labour on that order (from L-7 assignments × wages). Shows which products and customers make money.
+- **A-2 · Roles**: who can see money, who only enters attendance, and a **production** role that sees no amounts (needed for O-8).
 - **A-3 · Daily summary message**: today's sales, collections, expenses and attendance, sent each evening.
 
 ---
