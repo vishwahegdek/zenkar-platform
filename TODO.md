@@ -4,7 +4,7 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
 
 **How this file works**
 - Each module has **Now** (being worked on, at most 2–3 items), **Next** (agreed, waiting) and **Ideas** (not agreed yet).
-- Each item says what the owner gets, plus one **Done when** line. IDs (`ORD-1`, `EXP-1`, `LAB-1`…) go in commit messages, e.g. `feat(labour): … [LAB-1]`.
+- Each item says what the owner gets, plus one **Done when** line. IDs (`O-1`, `E-1`, `L-1`, `A-1`) go in commit messages, e.g. `feat(labour): … [L-1]`. They are short on purpose, so they are not confused with the bug IDs in TECH_DEBT (`ORD-01`, `EXP-01`, `LAB-01`).
 - Finished items move to **Done** at the bottom, with the date.
 - Technical problems and bugs live in [docs/TECH_DEBT.md](docs/TECH_DEBT.md), not here. Background: [docs/ANDROID_ROADMAP.md](docs/ANDROID_ROADMAP.md) (app state and design principles), [docs/BIOMETRIC_INTEGRATION.md](docs/BIOMETRIC_INTEGRATION.md) (fingerprint device).
 - The old list is in [TODO_roadmap_old.md](TODO_roadmap_old.md) (outdated, reference only).
@@ -14,65 +14,65 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
 ## 🧾 Orders: from enquiry to money collected
 
 ### Now
-- [ ] **ORD-1 · Who owes me money**: one list of customers with unpaid balances, biggest first, with a WhatsApp reminder button.
+- [ ] **O-1 · Who owes me money**: one list of customers with unpaid balances, biggest first, with a WhatsApp reminder button.
   Done when: the total matches the books, and a reminder opens WhatsApp with the customer's balance filled in.
 
 ### Next
-- [ ] **ORD-2 · What's due this week**: orders by delivery date; late ones in red.
+- [ ] **O-2 · What's due this week**: orders by delivery date; late ones in red.
   Done when: every open order with a delivery date appears under Today / This week / Late, and late orders are counted on the Orders tab.
-- [ ] **ORD-3 · Quotation before confirming**: send a clean quote (PDF / WhatsApp) built from the order and its estimates; one tap turns it into a confirmed order when the customer agrees.
+- [ ] **O-3 · Quotation before confirming**: send a clean quote (PDF / WhatsApp) built from the order and its estimates; one tap turns it into a confirmed order when the customer agrees.
   Done when: a quote can be shared from an Enquired order, and "Confirm" changes it without retyping.
-- [ ] **ORD-4 · Bill and receipt on WhatsApp**: a proper invoice for an order, and a receipt for each payment.
+- [ ] **O-4 · Bill and receipt on WhatsApp**: a proper invoice for an order, and a receipt for each payment.
   Done when: both can be shared as PDF from the order screen, with the shop's name, the items, the payments and the balance.
 
 ### Ideas
-- **ORD-5 · Photos on an order**: the customer's design reference, then the finished piece.
-- **ORD-6 · Customer history**: past orders, total business, current dues.
+- **O-5 · Photos on an order**: the customer's design reference, then the finished piece.
+- **O-6 · Customer history**: past orders, total business, current dues.
 
 ---
 
 ## 💸 Expenses: where the money goes
 
 ### Now
-- [ ] **EXP-1 · Snap the bill**: add a photo of the bill to an expense in a few seconds, and see it later.
+- [ ] **E-1 · Snap the bill**: add a photo of the bill to an expense in a few seconds, and see it later.
   Done when: taking or picking a photo while adding or editing an expense works on the phone, and the photo opens from the expense.
 
 ### Next
-- [ ] **EXP-2 · Supplier dues**: what I owe each timber or hardware supplier, and recording payments to them.
+- [ ] **E-2 · Supplier dues**: what I owe each timber or hardware supplier, and recording payments to them.
   Done when: each supplier shows bought, paid and due, and a payment lowers the due.
-- [ ] **EXP-3 · Monthly picture**: spending by category, compared with last month.
+- [ ] **E-3 · Monthly picture**: spending by category, compared with last month.
   Done when: the month view shows each category's total and the change from last month.
 
 ### Ideas
-- **EXP-4 · Regular expenses**: rent, electricity and salaries, reminded or filled in each month.
-- **EXP-5 · Expense for an order**: mark wood or hardware bought for a specific order (needed for profit per order).
+- **E-4 · Regular expenses**: rent, electricity and salaries, reminded or filled in each month.
+- **E-5 · Expense for an order**: mark wood or hardware bought for a specific order (needed for profit per order).
 
 ---
 
 ## 👷 Labour: attendance to payday
 
 ### Now
-- [ ] **LAB-1 · Labour in the app**: daily attendance on the phone, filled in from the fingerprint device; I only fix the exceptions (one punch, absent, late).
+- [ ] **L-1 · Labour in the app**: daily attendance on the phone, filled in from the fingerprint device; I only fix the exceptions (one punch, absent, late).
   Done when: the Labour tab shows today's people with in/out times and full / half / absent, flags the exceptions, and a change saves as a manual entry. It must match the web's daily entry.
 
 ### Next
-- [ ] **LAB-2 · Payday sheet**: for a week or month, days × rate − advances = amount to pay, per person; settle with one tap.
+- [ ] **L-2 · Payday sheet**: for a week or month, days × rate − advances = amount to pay, per person; settle with one tap.
   Done when: the sheet matches the web's settlement for the same period, and settling records the payout.
-- [ ] **LAB-3 · Advances and loans**: give an advance, see what each person owes, and recover it from wages.
+- [ ] **L-3 · Advances and loans**: give an advance, see what each person owes, and recover it from wages.
   Done when: an advance shows on the person and is taken off at the next settlement.
 
 ### Ideas
-- **LAB-4 · Wage slip on WhatsApp**: each worker sees their days and pay.
-- **LAB-5 · Piece-rate / contract work**: carving or jobs paid per piece instead of per day.
+- **L-4 · Wage slip on WhatsApp**: each worker sees their days and pay.
+- **L-5 · Piece-rate / contract work**: carving or jobs paid per piece instead of per day.
 
 ---
 
 ## 🔗 Ties the three together
 
 ### Ideas
-- **ALL-1 · Profit per order**: sale price − materials (EXP-5) − labour on that order. Shows which products and customers make money. Needs EXP-5 and a way to put labour time on orders.
-- **ALL-2 · Family roles**: who can see money and who only enters attendance.
-- **ALL-3 · Daily summary message**: today's sales, collections, expenses and attendance, sent each evening.
+- **A-1 · Profit per order**: sale price − materials (E-5) − labour on that order. Shows which products and customers make money. Needs E-5 and a way to put labour time on orders.
+- **A-2 · Family roles**: who can see money and who only enters attendance.
+- **A-3 · Daily summary message**: today's sales, collections, expenses and attendance, sent each evening.
 
 ---
 

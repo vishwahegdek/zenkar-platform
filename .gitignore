@@ -57,3 +57,6 @@ deploy/*.env
 /backend/uploads/
 
 
+
+# Business reports (real customer & financial data; keep out of GitHub)
+reports/
