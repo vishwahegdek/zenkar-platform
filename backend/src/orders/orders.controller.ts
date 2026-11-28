@@ -89,6 +89,12 @@ export class OrdersController {
     );
   }
 
+  @Get('dues')
+  @ApiOperation({ summary: 'Customers with unpaid balances: due now (delivered) and on delivery [O-1]' })
+  findDues() {
+    return this.ordersService.findDues();
+  }
+
   @Get('production/items')
   getProductionItems(
     @Query('categoryId') categoryId: string,

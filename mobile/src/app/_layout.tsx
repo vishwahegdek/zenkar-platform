@@ -34,6 +34,7 @@ function RootNavigator() {
         <Stack.Screen name="estimator" options={{ headerShown: false }} />
         <Stack.Screen name="orders/[id]" options={{ title: 'Order' }} />
         <Stack.Screen name="orders/new" options={{ title: 'New order' }} />
+        <Stack.Screen name="orders/dues" options={{ title: 'Who owes me' }} />
         <Stack.Screen name="orders/edit/[id]" options={{ title: 'Edit order' }} />
         <Stack.Screen name="orders/payments/[id]" options={{ title: 'Payments' }} />
         <Stack.Screen name="quick-sale" options={{ title: 'Quick Sale' }} />

@@ -611,6 +611,112 @@ export class OrdersService implements OnModuleInit {
     return Math.round(sum * 100) / 100;
   }
 
+  /**
+   * Who owes me money (O-1): every customer with an unpaid balance, biggest first.
+   * - "due": delivered (status DELIVERED, or partly / fully delivered) and not fully paid.
+   * - "onDelivery": confirmed, not delivered yet; collected when it's delivered.
+   * Enquiries, cancelled and closed orders don't count (closed = settled). Balance uses the same
+   * rule as elsewhere: total - discount - paid; amounts under ₹1 are ignored (rounding).
+   */
+  async findDues() {
+    const orders = await this.prisma.order.findMany({
+      where: {
+        isDeleted: false,
+        status: { notIn: [OrderStatus.ENQUIRED, OrderStatus.CANCELLED, OrderStatus.CLOSED] },
+      },
+      select: {
+        id: true,
+        orderNo: true,
+        orderDate: true,
+        dueDate: true,
+        status: true,
+        deliveryStatus: true,
+        totalAmount: true,
+        discount: true,
+        isQuickSale: true,
+        customer: { select: { id: true, name: true, phone: true, address: true } },
+      },
+    });
+    const paid = await this.prisma.payment.groupBy({
+      by: ['orderId'],
+      where: { orderId: { in: orders.map((o) => o.id) } },
+      _sum: { amount: true },
+    });
+    const paidByOrder = new Map(paid.map((p) => [p.orderId, Number(p._sum.amount ?? 0)]));
+    const round = (n: number) => Math.round(n * 100) / 100;
+
+    type Line = {
+      id: number;
+      orderNo: string | null;
+      orderDate: Date;
+      dueDate: Date | null;
+      status: string;
+      deliveryStatus: string | null;
+      total: number;
+      paid: number;
+      balance: number;
+      bucket: 'due' | 'onDelivery';
+    };
+    type Row = {
+      customerId: number | null;
+      name: string;
+      phone: string | null;
+      address: string | null;
+      due: number;
+      onDelivery: number;
+      orders: Line[];
+    };
+    const byCustomer = new Map<string, Row>();
+    for (const o of orders) {
+      const total = Number(o.totalAmount) - Number(o.discount ?? 0);
+      const p = paidByOrder.get(o.id) ?? 0;
+      const balance = round(total - p);
+      if (balance < 1) continue;
+      const delivered =
+        o.status === OrderStatus.DELIVERED ||
+        o.deliveryStatus === 'PARTIALLY_DELIVERED' ||
+        o.deliveryStatus === 'FULLY_DELIVERED';
+      const bucket = delivered ? 'due' : 'onDelivery';
+      // Orders without a customer are listed one by one
+      const key = o.customer ? `c${o.customer.id}` : `o${o.id}`;
+      const row =
+        byCustomer.get(key) ??
+        ({
+          customerId: o.customer?.id ?? null,
+          name: o.customer?.name?.trim() || (o.isQuickSale ? 'Walk-In' : 'No customer'),
+          phone: o.customer?.phone ?? null,
+          address: o.customer?.address ?? null,
+          due: 0,
+          onDelivery: 0,
+          orders: [],
+        } as Row);
+      row[bucket] = round(row[bucket] + balance);
+      row.orders.push({
+        id: o.id,
+        orderNo: o.orderNo,
+        orderDate: o.orderDate,
+        dueDate: o.dueDate,
+        status: o.status,
+        deliveryStatus: o.deliveryStatus,
+        total: round(total),
+        paid: round(p),
+        balance,
+        bucket,
+      });
+      byCustomer.set(key, row);
+    }
+    const customers = [...byCustomer.values()];
+    for (const c of customers) c.orders.sort((a, b) => b.balance - a.balance);
+    customers.sort((a, b) => b.due - a.due || b.onDelivery - a.onDelivery);
+    return {
+      totals: {
+        due: round(customers.reduce((s, c) => s + c.due, 0)),
+        onDelivery: round(customers.reduce((s, c) => s + c.onDelivery, 0)),
+      },
+      customers,
+    };
+  }
+
   async findProductionOrders(userId: number) {
     return this.prisma.order.findMany({
       where: {

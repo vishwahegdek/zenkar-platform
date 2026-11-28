@@ -144,10 +144,19 @@ export default function OrdersScreen() {
           ItemSeparatorComponent={Separator}
           ListHeaderComponent={
             view === 'active' && meta?.outstanding !== undefined ? (
-              <View style={styles.outstanding}>
+              // Tap for who owes it, customer by customer [O-1]
+              <Pressable
+                onPress={() => router.push('/orders/dues')}
+                style={({ pressed }) => [styles.outstanding, pressed && { opacity: 0.6 }]}
+                accessibilityRole="button"
+                accessibilityLabel={`Outstanding ${formatINR(meta.outstanding)}. See who owes`}
+              >
                 <Text style={styles.outstandingLabel}>Outstanding{filter !== 'All' ? ` · ${filter}` : ' on active orders'}</Text>
-                <Text style={styles.outstandingValue}>{formatINR(meta.outstanding)}</Text>
-              </View>
+                <View style={styles.outstandingRight}>
+                  <Text style={styles.outstandingValue}>{formatINR(meta.outstanding)}</Text>
+                  <Text style={styles.outstandingLink}>Who owes ›</Text>
+                </View>
+              </Pressable>
             ) : undefined
           }
           ListEmptyComponent={
@@ -253,6 +262,8 @@ const styles = StyleSheet.create({
   outstanding: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', paddingHorizontal: 4, paddingBottom: 10 },
   outstandingLabel: { fontSize: 13, color: colors.textMuted },
   outstandingValue: { fontSize: 17, fontWeight: '700', color: colors.danger },
+  outstandingRight: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  outstandingLink: { fontSize: 13, fontWeight: '600', color: colors.primary },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 48, gap: 12 },
   emptyText: { fontSize: 15, color: colors.textMuted, textAlign: 'center' },
   retry: { paddingHorizontal: 16, height: 44, borderRadius: 10, backgroundColor: colors.primarySoft, justifyContent: 'center' },
