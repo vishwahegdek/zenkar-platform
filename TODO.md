@@ -14,7 +14,7 @@ Started fresh 2026-11-27. Focus: **Orders, Expenses, Labour**. The Android app i
 ## 🧾 Orders: from enquiry to money collected
 
 ### Now
-- [ ] **O-1 · Who owes me money** *(built 2026-11-28)*: customers with unpaid balances, biggest first, in two tabs: **Due now** (delivered, not fully paid) and **On delivery** (confirmed, not delivered yet). Enquiries, cancelled and closed orders don't count. Tap a customer for their orders and phone; tap an order to open it. Reached from the Orders tab's "Outstanding … Who owes ›" line.
+- [ ] **O-1 · Who owes me money** *(live 2026-11-28, `1d9af75`; owner to try it)*: customers with unpaid balances, biggest first, in two tabs: **Due now** (delivered, not fully paid) and **On delivery** (confirmed, not delivered yet). Enquiries, cancelled and closed orders don't count. Tap a customer for their orders and phone; tap an order to open it. Reached from the Orders tab's "Outstanding … Who owes ›" line.
   Done when: the totals match the books (`GET /orders/dues`), and every listed order opens.
   Later: a WhatsApp reminder with the balance filled in (owner: not now).
 
