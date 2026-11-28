@@ -183,6 +183,7 @@ Summary: Good stack and structure (NestJS + Prisma + Postgres, React 19 + React 
   - **Update scheduled** at the owner's request for **2026-11-27 23:00 IST** (17:30 UTC). It runs as systemd timer `zenkar-server-update.timer`, which survives a crash before then, using `/usr/local/sbin/zenkar-server-update.sh`.
   - The script runs `pg_dump` of production and staging first and aborts if a backup fails. It then runs `apt full-upgrade` (356 packages, none removed in the dry run, configs kept), disables the timer, and reboots **only if the upgrade succeeded**.
   - Log: `/home/vishwa/server-update-20261127.log`.
+  - **2026-11-27: did not run.** The VM froze again (last log line 17:24 UTC, booted 17:31, the same ~7-minute pattern) and was down at 17:30, so the timer (`Persistent=false`) missed. Nothing was changed; still kernel `6.8.0-31`. The freeze came at a quiet time with nothing special running, which again points at the host. Needs a new time.
   - **Monitoring:** the owner's Uptime Kuma on the shop **Raspberry Pi** runs outside the server and can watch it. Added `GET /api/health/devices` (`65ac44f`, **deployed to staging and production 2026-11-27 as `211533c`**; prod counts identical before/after), which returns 503 when an enabled fingerprint device is silent for more than `maxMinutes` (default 10).
 - **Check:** `last -x reboot` shows no unplanned reboots for a week.
 
