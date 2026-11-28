@@ -145,11 +145,6 @@ function DayTable({ day }: { day: string }) {
         contentContainerStyle={{ paddingBottom: 72 + keyboard }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        <View style={styles.tableHeader}>
-          <Text style={[styles.th, styles.colName]}>Name</Text>
-          <Text style={[styles.th, styles.colAtt]}>Att.</Text>
-          <Text style={[styles.th, styles.colCash]}>Cash</Text>
-        </View>
         {GROUP_ORDER.map((g) => {
           const ids = layout[g].filter((id) => byId.has(id));
           if (ids.length === 0) return null;
@@ -221,7 +216,7 @@ function EntryRow({
           <Text style={styles.name}>{row.name}</Text>
         </Pressable>
         {punch?.firstIn && (
-          <Text style={styles.punch} accessibilityLabel="Fingerprint punches">
+          <Text style={styles.punch} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} accessibilityLabel="Fingerprint punches">
             👆 {punchTime(punch.firstIn)}
             {punch.lastOut ? ` – ${punchTime(punch.lastOut)}` : ' (no out)'}
             {punch.hours != null ? ` · ${punch.hours.toFixed(1)}h` : ''}
@@ -236,7 +231,9 @@ function EntryRow({
         </View>
         {settled && <Text style={styles.settled}>Settled</Text>}
         {!settled && row.attendanceSource === 'device' && values.attendance > 0 && status === undefined && (
-          <Text style={styles.punch}>👆 from fingerprint</Text>
+          <Text style={styles.punch} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+            👆 from fingerprint
+          </Text>
         )}
       </View>
 
@@ -277,7 +274,7 @@ function CheckBox({ label, checked, disabled, onPress, name }: { label: string; 
 
 function SaveMark({ status, onRetry }: { status: RowStatus | undefined; onRetry: () => void }) {
   if (status === 'saving') return <Text style={styles.mark}>saving…</Text>;
-  if (status === 'saved') return <Text style={[styles.mark, { color: '#86efac' }]}>✓ saved</Text>;
+  // Saved rows stay compact; the bottom bar says "All changes saved"
   if (status === 'error')
     return (
       <Pressable onPress={onRetry} accessibilityRole="button" accessibilityLabel="Not saved. Tap to try again" hitSlop={8}>
@@ -317,38 +314,36 @@ const styles = StyleSheet.create({
   title: { color: '#fff', fontSize: 24, fontWeight: '700' },
   manageBtn: { backgroundColor: legacy.manageBtn, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6 },
   manageText: { color: '#fff', fontWeight: '600', fontSize: 14 },
-  dateBar: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 16, padding: 8, marginBottom: 16, backgroundColor: legacy.dateBar },
+  dateBar: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 16, padding: 6, marginBottom: 8, backgroundColor: legacy.dateBar },
   stepBtn: { width: 44, height: 44, borderRadius: 22, backgroundColor: legacy.stepBtn, alignItems: 'center', justifyContent: 'center' },
   stepDisabled: { backgroundColor: 'transparent' },
   stepText: { color: '#fff', fontSize: 20, fontWeight: '700' },
   dateBox: { backgroundColor: legacy.inputBg, borderRadius: 4, paddingHorizontal: 14, paddingVertical: 8 },
   dateText: { color: '#000', fontSize: 18, fontWeight: '700' },
-  tableHeader: { flexDirection: 'row', backgroundColor: legacy.tableHeaderBg },
-  th: { color: '#fff', fontWeight: '700', fontSize: 16, textAlign: 'center', padding: 10 },
-  colName: { flex: 1 },
-  colAtt: { width: 112 },
-  colCash: { width: 108 },
-  groupRow: { backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 12, paddingVertical: 8 },
+  colName: { flex: 47 },
+  colAtt: { flex: 32 },
+  colCash: { flex: 21 },
+  groupRow: { backgroundColor: 'rgba(0,0,0,0.35)', paddingHorizontal: 12, paddingVertical: 5 },
   groupText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   row: { flexDirection: 'row', backgroundColor: legacy.cellBg },
   rowSettled: { opacity: 0.5, backgroundColor: legacy.settledBg },
-  td: { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: legacy.cellBorder, padding: 10, justifyContent: 'center', alignItems: 'center' },
+  td: { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: legacy.cellBorder, paddingVertical: 6, paddingHorizontal: 4, justifyContent: 'center', alignItems: 'center' },
   name: { color: legacy.nameLink, fontWeight: '700', fontSize: 16, textDecorationLine: 'underline', textAlign: 'center' },
-  punch: { color: '#fff', opacity: 0.85, fontSize: 12, marginTop: 4, textAlign: 'center' },
+  punch: { color: '#fff', opacity: 0.85, fontSize: 12, marginTop: 2, textAlign: 'center' },
   checks: { flexDirection: 'row', gap: 10, justifyContent: 'center' },
   checkLabel: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   box: { width: 24, height: 24, borderRadius: 4, borderWidth: 2, borderColor: '#d1d5db', backgroundColor: '#fff', alignItems: 'center', justifyContent: 'center' },
   boxChecked: { backgroundColor: legacy.check, borderColor: legacy.check },
   checkText: { color: '#fff', fontSize: 15 },
   settled: { color: legacy.settledText, fontSize: 12, fontWeight: '700', marginTop: 4 },
-  cash: { width: 84, backgroundColor: legacy.inputBg, color: '#000', fontWeight: '700', fontSize: 16, paddingHorizontal: 8, paddingVertical: 8, textAlign: 'left' },
-  mark: { color: '#e5e7eb', fontSize: 11, marginTop: 4 },
+  cash: { alignSelf: 'stretch', backgroundColor: legacy.inputBg, color: '#000', fontWeight: '700', fontSize: 16, paddingHorizontal: 8, paddingVertical: 6, textAlign: 'left' },
+  mark: { color: '#e5e7eb', fontSize: 10, marginTop: 2 },
   strip: {
     position: 'absolute',
     left: 0,
     right: 0,
     bottom: 0,
-    height: 48,
+    height: 44,
     backgroundColor: legacy.tableHeaderBg,
     alignItems: 'center',
     justifyContent: 'center',
