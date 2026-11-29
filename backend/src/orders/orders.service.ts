@@ -585,8 +585,12 @@ export class OrdersService implements OnModuleInit {
   /**
    * Total still owed on the orders matching `where`: per order max(0, total - discount - paid),
    * so an overpaid order doesn't hide what others owe. Same balance rule as calculateOrderTotals.
+   * Enquiries aren't owed yet, so they never count (same as Who owes me, O-1).
    */
-  private async sumOutstanding(where: Prisma.OrderWhereInput): Promise<number> {
+  private async sumOutstanding(listWhere: Prisma.OrderWhereInput): Promise<number> {
+    const where: Prisma.OrderWhereInput = {
+      AND: [listWhere, { status: { not: OrderStatus.ENQUIRED } }],
+    };
     const [orders, paid] = await Promise.all([
       this.prisma.order.findMany({
         where,

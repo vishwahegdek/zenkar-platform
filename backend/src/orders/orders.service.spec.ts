@@ -204,7 +204,14 @@ describe('OrdersService', () => {
       // payments are restricted to the same orders as the list
       expect(mockPrismaService.payment.groupBy).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { order: expect.objectContaining({ isDeleted: false }) },
+          where: {
+            order: {
+              AND: [
+                expect.objectContaining({ isDeleted: false }),
+                { status: { not: 'ENQUIRED' } },
+              ],
+            },
+          },
         }),
       );
     });

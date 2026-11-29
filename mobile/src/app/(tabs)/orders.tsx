@@ -143,7 +143,7 @@ export default function OrdersScreen() {
           contentContainerStyle={styles.list}
           ItemSeparatorComponent={Separator}
           ListHeaderComponent={
-            view === 'active' && meta?.outstanding !== undefined ? (
+            view === 'active' && filter !== 'Enquired' && meta?.outstanding !== undefined ? (
               // Tap for who owes it, customer by customer [O-1]
               <Pressable
                 onPress={() => router.push('/orders/dues')}
