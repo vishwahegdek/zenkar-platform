@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef } 
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useToday } from '@/hooks/useToday';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { ScreenContainer } from '@/components/ui/ScreenContainer';
@@ -29,6 +30,8 @@ export default function ExpensesScreen() {
   const insets = useSafeAreaInsets();
   const accounts = usePaymentAccounts();
   const [period, setPeriod] = useState<Period>(() => initialPeriod());
+  // Left open overnight: a day/week/month that was on today moves on to the new today
+  useToday((previous, now) => setPeriod((p) => (p.mode !== 'custom' && p.anchor === previous ? { ...p, anchor: now } : p)));
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState('');

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useToday } from '@/hooks/useToday';
 import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { Ionicons } from '@expo/vector-icons';
 import { ConnectionBanner } from '@/components/ui/ConnectionBanner';
@@ -29,8 +30,9 @@ const showDate = (day: string) => {
 export default function LabourScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const today = ymd(new Date());
-  const [day, setDay] = useState(today);
+  const [day, setDay] = useState(() => ymd(new Date()));
+  // Left open overnight: if it was showing today, move on to the new today
+  const today = useToday((previous, now) => setDay((d) => (d === previous ? now : d)));
 
   const changeDay = (days: number) => {
     const d = fromYmd(day);
