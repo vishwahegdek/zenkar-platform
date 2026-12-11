@@ -13,6 +13,12 @@ import {
 } from 'class-validator';
 
 class OrderItemDto {
+  /** On edit: the existing line's id, so it is updated in place and keeps its delivery status. Omit for a new line. */
+  @ApiPropertyOptional({ example: 12 })
+  @IsOptional()
+  @IsNumber()
+  id?: number;
+
   @ApiProperty({ example: 1 })
   @IsNumber()
   productId: number;

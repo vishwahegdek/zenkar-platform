@@ -583,6 +583,86 @@ describe('OrdersService', () => {
     );
   });
 
+  describe('editing items keeps their history [ORD-20]', () => {
+    const id = 7;
+    const line = (over: any = {}) => ({
+      id: 11, orderId: id, productId: 1, productName: 'Door', quantity: 2, unitPrice: 100,
+      lineTotal: 200, status: 'CONFIRMED', _count: { images: 0 }, ...over,
+    });
+    const send = (lines: any[]) => service.update(id, { items: lines } as any);
+    const dto = (over: any = {}) => ({ id: 11, productId: 1, productName: 'Door', quantity: 2, unitPrice: 100, lineTotal: 200, ...over });
+
+    beforeEach(() => {
+      mockPrismaService.order.update.mockResolvedValue({});
+      mockPrismaService.order.findUnique.mockResolvedValue({ id, items: [], payments: [] });
+    });
+
+    it('updates a sent line in place instead of deleting and recreating it', async () => {
+      mockPrismaService.orderItem.findMany.mockResolvedValue([line({ status: 'DELIVERED' })]);
+      await send([dto({ unitPrice: 120, lineTotal: 240 })]);
+      expect(mockPrismaService.orderItem.deleteMany).not.toHaveBeenCalled();
+      expect(mockPrismaService.orderItem.create).not.toHaveBeenCalled();
+      const call = mockPrismaService.orderItem.update.mock.calls[0][0];
+      expect(call.where).toEqual({ id: 11 });
+      expect(call.data).toEqual(expect.objectContaining({ unitPrice: 120 }));
+      expect(call.data.status).toBeUndefined(); // delivery status is kept
+      expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+
+    it('adds lines without an id as new Confirmed lines and removes lines left out', async () => {
+      mockPrismaService.orderItem.findMany.mockResolvedValue([line(), line({ id: 12, productName: 'Frame' })]);
+      await send([dto(), dto({ id: undefined, productId: 2, productName: 'Window' })]);
+      expect(mockPrismaService.orderItem.deleteMany).toHaveBeenCalledWith({ where: { orderId: id, id: { notIn: [11] } } });
+      expect(mockPrismaService.orderItem.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ orderId: id, productId: 2, status: 'CONFIRMED' }),
+      });
+    });
+
+    it('refuses to remove a delivered line', async () => {
+      mockPrismaService.orderItem.findMany.mockResolvedValue([line(), line({ id: 12, productName: 'Frame', status: 'DELIVERED' })]);
+      await expect(send([dto()])).rejects.toThrow(/"Frame" is already delivered/);
+      expect(mockPrismaService.orderItem.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('refuses to remove a line with photos', async () => {
+      mockPrismaService.orderItem.findMany.mockResolvedValue([line(), line({ id: 12, productName: 'Frame', _count: { images: 2 } })]);
+      await expect(send([dto()])).rejects.toThrow(/"Frame" has photos/);
+    });
+
+    it('moves stock by the difference when a delivered quantity changes', async () => {
+      mockPrismaService.orderItem.findMany.mockResolvedValue([line({ status: 'DELIVERED', quantity: 5 })]);
+      await send([dto({ quantity: 3 })]);
+      expect(mockInventoryService.adjustStock).toHaveBeenCalledWith(1, 2, 'ADJUSTMENT', id, expect.any(String), tx);
+    });
+
+    it('returns the old product and takes the new one when a delivered line changes product', async () => {
+      mockPrismaService.orderItem.findMany.mockResolvedValue([line({ status: 'DELIVERED', quantity: 2 })]);
+      await send([dto({ productId: 3, productName: 'Shutter', quantity: 2 })]);
+      expect(mockInventoryService.adjustStock).toHaveBeenCalledWith(1, 2, 'ADJUSTMENT', id, expect.any(String), tx);
+      expect(mockInventoryService.adjustStock).toHaveBeenCalledWith(3, -2, 'SALE', id, expect.any(String), tx);
+    });
+
+    it('does not touch stock for undelivered lines', async () => {
+      mockPrismaService.orderItem.findMany.mockResolvedValue([line({ quantity: 5 })]);
+      await send([dto({ quantity: 1, productId: 3 })]);
+      expect(mockInventoryService.adjustStock).not.toHaveBeenCalled();
+    });
+
+    it('recalculates the delivery status after the edit', async () => {
+      mockPrismaService.orderItem.findMany.mockResolvedValue([line({ status: 'DELIVERED' }), line({ id: 12 })]);
+      await send([dto(), dto({ id: 12 })]);
+      expect(mockPrismaService.order.update).toHaveBeenCalledWith({ where: { id }, data: { deliveryStatus: 'PARTIALLY_DELIVERED' } });
+    });
+
+    it('delivers lines added in the same save that marks the order Delivered', async () => {
+      mockPrismaService.orderItem.findMany.mockResolvedValue([line()]);
+      await service.update(id, { status: 'DELIVERED', items: [dto(), dto({ id: undefined, productId: 2 })] } as any);
+      const createOrder = mockPrismaService.orderItem.create.mock.invocationCallOrder[0];
+      const markAll = mockPrismaService.orderItem.updateMany.mock.invocationCallOrder[0];
+      expect(createOrder).toBeLessThan(markAll);
+    });
+  });
+
   describe('addPayment', () => {
     const order = {
       id: 1,

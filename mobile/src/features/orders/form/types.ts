@@ -9,6 +9,8 @@ export type PickedCustomer = {
 
 export type LineItem = {
   key: string; // local row id
+  /** Server id of a saved line; sent back on edit so the line is updated in place and keeps its delivery status [ORD-20] */
+  id?: number;
   productId: number;
   productName: string;
   quantity: number;
@@ -27,6 +29,7 @@ export const linesTotal = (lines: LineItem[]) => lines.reduce((s, l) => s + line
 /** Order line payload, same fields the web's OrderForm/QuickSale send. */
 export const toOrderItems = (lines: LineItem[]) =>
   lines.map((l) => ({
+    ...(l.id != null ? { id: l.id } : {}),
     productId: l.productId,
     productName: l.productName,
     quantity: l.quantity,

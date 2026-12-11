@@ -54,6 +54,9 @@ export const mockPrismaService = {
     deleteMany: jest.fn(),
   },
   orderItem: {
+    create: jest.fn(),
+    update: jest.fn(),
+    findUnique: jest.fn(),
     createMany: jest.fn(),
     updateMany: jest.fn(),
     deleteMany: jest.fn(),

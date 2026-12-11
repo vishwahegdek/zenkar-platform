@@ -134,6 +134,7 @@ export class OrdersController {
       estimateData: any;
       savedEstimateId?: number;
       updateLinePrice?: boolean;
+      replaceFilledEstimate?: boolean;
     },
     @Req() req,
   ) {
@@ -149,6 +150,7 @@ export class OrdersController {
       body.savedEstimateId,
       body.updateLinePrice,
       req.user?.userId,
+      body.replaceFilledEstimate,
     );
   }
 

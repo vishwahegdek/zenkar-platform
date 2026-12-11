@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { patchEstimate } from '../utils/patchEstimate';
+import { loadWoodTypes } from '../utils/woodTypes';
 import { 
   X, 
   Ruler, 
@@ -97,8 +99,8 @@ export default function OrderItemEstimateModal({
     setIsLoadingEstimates(true);
     try {
       const [estimatesData, woodsData] = await Promise.all([
-        api.get('/saved-estimates'),
-        api.get('/wood-types')
+        api.get('/saved-estimates').catch(() => []),
+        loadWoodTypes().then((r) => r.woods),
       ]);
       setSavedEstimates(estimatesData || []);
       setWoodTypes(woodsData || []);
@@ -177,6 +179,7 @@ export default function OrderItemEstimateModal({
   };
 
   const handleSaveDoorFrameEstimate = async () => {
+    if (woodTypes.length === 0) { toast.error("Wood prices haven't loaded, so the estimate can't be saved yet. Nothing has been changed."); return; }
     if (!editingData) return;
     setIsSubmitting(true);
     try {
@@ -208,7 +211,8 @@ export default function OrderItemEstimateModal({
 
       const hasValidItemId = item?.id && typeof item.id === 'number' && !isNaN(item.id);
       if (hasValidItemId) {
-        await api.patch(`/orders/items/${item.id}/estimate`, payload);
+        const saved = await patchEstimate(`/orders/items/${item.id}/estimate`, payload);
+        if (!saved) return;
       }
       toast.success(`Door Frame estimate saved (Quote: ₹${effectiveQuote.toLocaleString()})`);
       if (onEstimateUpdated) onEstimateUpdated(payload);
@@ -259,7 +263,8 @@ export default function OrderItemEstimateModal({
 
       const hasValidItemId = item?.id && typeof item.id === 'number' && !isNaN(item.id);
       if (hasValidItemId) {
-        await api.patch(`/orders/items/${item.id}/estimate`, payload);
+        const saved = await patchEstimate(`/orders/items/${item.id}/estimate`, payload);
+        if (!saved) return;
       }
       toast.success(updateUnitPrice 
         ? `Estimate attached & price updated to ₹${effectiveQuote.toLocaleString()}`
@@ -276,6 +281,7 @@ export default function OrderItemEstimateModal({
   };
 
   const handleSaveCustomQuote = async () => {
+    if (woodTypes.length === 0) { toast.error("Wood prices haven't loaded, so the estimate can't be saved yet. Nothing has been changed."); return; }
     if (!editingData && !item.estimateData) return;
     setIsSubmitting(true);
     try {
@@ -307,7 +313,8 @@ export default function OrderItemEstimateModal({
 
       const hasValidItemId = item?.id && typeof item.id === 'number' && !isNaN(item.id);
       if (hasValidItemId) {
-        await api.patch(`/orders/items/${item.id}/estimate`, payload);
+        const saved = await patchEstimate(`/orders/items/${item.id}/estimate`, payload);
+        if (!saved) return;
       }
       toast.success(`Quote updated & price set to ₹${effectiveQuote.toLocaleString()}`);
       if (onEstimateUpdated) onEstimateUpdated(payload);

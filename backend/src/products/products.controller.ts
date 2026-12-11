@@ -101,6 +101,7 @@ export class ProductsController {
       savedEstimateId?: number;
       updateUnitPrice?: boolean;
       unitPrice?: number;
+      replaceFilledEstimate?: boolean;
     },
     @Req() req: any,
   ) {

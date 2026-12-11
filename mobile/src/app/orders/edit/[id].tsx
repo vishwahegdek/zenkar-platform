@@ -29,6 +29,7 @@ const toForm = (o: Order): Form => ({
     : null,
   lines: (o.items ?? []).map((i) => ({
     key: String(i.id),
+    id: i.id,
     productId: i.productId ?? 0, // a legacy line without a product is matched by name on save
     productName: i.productName,
     quantity: Number(i.quantity) || 0,
@@ -134,18 +135,6 @@ export default function EditOrderScreen() {
     if (saving.current) return;
     if (errors.customer || errors.lines) {
       setShowErrors(true);
-      return;
-    }
-    const delivered = (o.items ?? []).some((i) => i.status === 'DELIVERED');
-    if (itemsChanged && delivered) {
-      Alert.alert(
-        'Change items on a delivered order?',
-        "Saving new items marks every item as not delivered again, and stock isn't changed. Check stock afterwards.",
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Save anyway', onPress: send },
-        ],
-      );
       return;
     }
     send();

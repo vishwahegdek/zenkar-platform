@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
+import { patchEstimate } from '../utils/patchEstimate';
+import { loadWoodTypes } from '../utils/woodTypes';
 import { 
   X, 
   Ruler, 
@@ -101,7 +103,7 @@ export default function ProductEstimateModal({
   const fetchWoodTypes = async () => {
     setIsLoadingWoods(true);
     try {
-      const woods = await api.get('/wood-types');
+      const { woods } = await loadWoodTypes();
       setWoodTypes(woods || []);
 
       if (!product?.estimateData && woods?.length > 0) {
@@ -145,7 +147,7 @@ export default function ProductEstimateModal({
   const totalVolumeCft = computed?.totalVolumeCft ? Number(computed.totalVolumeCft).toFixed(2) : '0';
 
   const handleSave = async () => {
-    if (!editingData) return;
+    if (!editingData || woodTypes.length === 0) return;
     setIsSubmitting(true);
 
     try {
@@ -167,7 +169,8 @@ export default function ProductEstimateModal({
       };
 
       if (product?.id) {
-        const updatedProduct = await api.patch(`/products/${product.id}/estimate`, payload);
+        const updatedProduct = await patchEstimate(`/products/${product.id}/estimate`, payload);
+        if (!updatedProduct) return;
         toast.success(`Estimate copy saved to ${product.name}`);
         if (onEstimateSaved) onEstimateSaved(updatedProduct);
       } else {
@@ -692,7 +695,7 @@ export default function ProductEstimateModal({
             <button
               type="button"
               onClick={handleSave}
-              disabled={isSubmitting || !editingData}
+              disabled={isSubmitting || !editingData || woodTypes.length === 0}
               className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-sm flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               {isSubmitting ? (

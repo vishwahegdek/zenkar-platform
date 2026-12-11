@@ -1,3 +1,4 @@
+import { assertNotWipingEstimate } from '../common/estimates/estimate-guard';
 import {
   Injectable,
   OnModuleInit,
@@ -489,6 +490,92 @@ export class OrdersService implements OnModuleInit {
       });
     }
     return processed;
+  }
+
+  /**
+   * Save an order's lines without losing their history [ORD-20]. Lines sent with their `id` are
+   * updated in place (status, photos and estimate links stay); lines without one are added;
+   * lines left out are removed. Editing used to delete and recreate every line, which reset
+   * delivered items to Confirmed and failed for lines with photos.
+   *
+   * - A delivered line can't be removed (its stock already left); undo the delivery first.
+   * - A line with photos can't be removed; remove the photos first.
+   * - Changing a delivered line's product or quantity moves stock by the difference.
+   */
+  private async syncItems(tx: any, orderId: number, items: any[]) {
+    const existing: any[] = await tx.orderItem.findMany({
+      where: { orderId },
+      include: { _count: { select: { images: true } } },
+    });
+    const byId = new Map(existing.map((i) => [i.id, i]));
+    const processed = await this.processItems(items, tx);
+
+    const keptIds = new Set<number>();
+    for (const item of processed) {
+      if (item.id != null && byId.has(item.id)) keptIds.add(item.id);
+    }
+    const label = (i: any) => i.productName || `item #${i.id}`;
+
+    for (const old of existing) {
+      if (keptIds.has(old.id)) continue;
+      if (old.status === ItemStatus.DELIVERED) {
+        throw new BadRequestException(
+          `"${label(old)}" is already delivered, so it can't be removed. Undo its delivery first.`,
+        );
+      }
+      if (old._count.images > 0) {
+        throw new BadRequestException(
+          `"${label(old)}" has photos, so it can't be removed. Remove its photos first.`,
+        );
+      }
+    }
+    if (existing.some((i) => !keptIds.has(i.id))) {
+      await tx.orderItem.deleteMany({
+        where: { orderId, id: { notIn: [...keptIds] } },
+      });
+    }
+
+    for (const item of processed) {
+      const fields = {
+        productId: item.productId,
+        productName: item.productName,
+        description: item.description,
+        quantity: item.quantity,
+        unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
+        estimateData: item.estimateData ?? null,
+        savedEstimateId: item.savedEstimateId ?? null,
+      };
+      const old = item.id != null ? byId.get(item.id) : undefined;
+      if (!old) {
+        await tx.orderItem.create({
+          data: { ...fields, orderId, status: ItemStatus.CONFIRMED },
+        });
+        continue;
+      }
+      if (old.status === ItemStatus.DELIVERED) {
+        const oldQty = Number(old.quantity);
+        const newQty = Number(item.quantity);
+        if (old.productId !== item.productId) {
+          if (old.productId)
+            await this.inventoryService.adjustStock(
+              old.productId, oldQty, InventoryTransactionType.ADJUSTMENT, orderId,
+              `Order #${orderId}: delivered item changed, returned`, tx,
+            );
+          if (item.productId)
+            await this.inventoryService.adjustStock(
+              item.productId, -newQty, InventoryTransactionType.SALE, orderId,
+              `Order #${orderId}: delivered item changed`, tx,
+            );
+        } else if (old.productId && oldQty !== newQty) {
+          await this.inventoryService.adjustStock(
+            old.productId, oldQty - newQty, InventoryTransactionType.ADJUSTMENT, orderId,
+            `Order #${orderId}: delivered quantity ${oldQty} → ${newQty}`, tx,
+          );
+        }
+      }
+      await tx.orderItem.update({ where: { id: old.id }, data: fields });
+    }
   }
 
   async findAll(
@@ -995,6 +1082,18 @@ export class OrdersService implements OnModuleInit {
         },
       });
 
+      // 2. Items: update in place (before delivering, so new lines get delivered too) [ORD-20]
+      if (items) {
+        await this.syncItems(tx, id, items);
+        if (!isDelivering) {
+          const current = await tx.orderItem.findMany({ where: { orderId: id } });
+          await tx.order.update({
+            where: { id },
+            data: { deliveryStatus: this.calculateDeliveryStatusLogic(current) },
+          });
+        }
+      }
+
       if (isDelivering) {
         // Inventory: Find items NOT already delivered and deduct stock
         const undeliveredItems = await tx.orderItem.findMany({
@@ -1018,30 +1117,6 @@ export class OrdersService implements OnModuleInit {
           where: { orderId: id },
           data: { status: ItemStatus.DELIVERED },
         });
-      }
-
-      // 2. If items provided, replace them
-      if (items) {
-        await tx.orderItem.deleteMany({ where: { orderId: id } });
-
-        if (items.length > 0) {
-          const processedItems = await this.processItems(items, tx);
-
-          await tx.orderItem.createMany({
-            data: processedItems.map((item) => ({
-              orderId: id,
-              productId: item.productId,
-              productName: item.productName,
-              description: item.description,
-              quantity: item.quantity,
-              unitPrice: item.unitPrice,
-              lineTotal: item.lineTotal,
-              status: ItemStatus.CONFIRMED,
-              estimateData: item.estimateData ?? null,
-              savedEstimateId: item.savedEstimateId ?? null,
-            })),
-          });
-        }
       }
 
       const updated = await tx.order.findUnique({
@@ -1463,6 +1538,7 @@ export class OrdersService implements OnModuleInit {
     savedEstimateId?: number,
     updateLinePrice?: boolean,
     userId?: number,
+    replaceFilledEstimate?: boolean,
   ) {
     if (!itemId || isNaN(itemId) || typeof itemId !== 'number') {
       throw new BadRequestException(
@@ -1476,6 +1552,7 @@ export class OrdersService implements OnModuleInit {
     });
 
     if (!item) throw new BadRequestException(`Order item #${itemId} not found`);
+    assertNotWipingEstimate(item.estimateData, estimateData, replaceFilledEstimate, `"${item.productName || 'This item'}"`);
 
     let unitPrice = Number(item.unitPrice);
     let lineTotal = Number(item.lineTotal);

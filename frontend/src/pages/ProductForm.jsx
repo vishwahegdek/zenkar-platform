@@ -111,6 +111,11 @@ export default function ProductForm({ onSuccess, onCancel, initialData, isModal 
         categoryId: Number(data.categoryId),
         estimateData: data.estimateData || null,
       };
+      // On edit, send the estimate only if it was changed here (attached, edited or detached).
+      // A form holding an older copy used to overwrite an estimate saved meanwhile (EST-01).
+      if (isEdit && JSON.stringify(payload.estimateData) === JSON.stringify(product?.estimateData ?? null)) {
+        delete payload.estimateData;
+      }
 
       let result;
       if (isEdit) {

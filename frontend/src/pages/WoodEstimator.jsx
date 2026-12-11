@@ -1,10 +1,12 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Pencil, Plus, Trash2, X, Settings2, Save, Download, Loader2, Check, Ruler, FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { calculateEstimate, ESTIMATION_ENGINE_VERSION } from '../utils/estimationEngine';
 import { useAuth } from '../context/AuthContext';
 import { api } from '../api';
+import { patchEstimate } from '../utils/patchEstimate';
+import { loadWoodTypes, formatCachedAt } from '../utils/woodTypes';
 
 const PRODUCT_TEMPLATES = [
   { id: 'door_frame', name: 'Smart Door Frame' },
@@ -77,28 +79,41 @@ export default function WoodEstimator() {
 
   const [woodTypes, setWoodTypes] = useState([]);
   const [selectedWood, setSelectedWood] = useState(null);
+  // Saving is only allowed once the wood prices have loaded. Before EST-01 a slow or failed
+  // /wood-types request left a blank form on screen and "Attach" saved it over the real estimate.
+  const [woodsState, setWoodsState] = useState('loading'); // loading | ok | error
+  const [woodsCachedAt, setWoodsCachedAt] = useState(null); // set when using prices remembered in this browser
+  const [missingWoodId, setMissingWoodId] = useState(null);
+  const pendingWoodIdRef = useRef(location.state?.loadEstimate?.data?.selectedWoodId || null);
 
-  useEffect(() => {
-    api.get('/wood-types')
-      .then(data => {
-        if (data && data.length > 0) {
-          setWoodTypes(data);
-          const savedSelection = localStorage.getItem('zenkar_selected_wood');
-          if (savedSelection) {
-            try {
-              const parsed = JSON.parse(savedSelection);
-              const exists = data.find(w => w.id === parsed.id);
-              setSelectedWood(exists || data[0] || null);
-            } catch (e) {
-              setSelectedWood(data[0] || null);
-            }
-          } else {
-            setSelectedWood(data[0] || null);
-          }
+  const fetchWoods = useCallback(() => {
+    setWoodsState('loading');
+    loadWoodTypes()
+      .then(({ woods: data, cachedAt }) => {
+        setWoodsCachedAt(cachedAt);
+        setWoodTypes(data);
+        // The loaded estimate's wood wins over the last wood picked on this computer
+        const wanted = pendingWoodIdRef.current;
+        let pick = wanted ? data.find(w => w.id === wanted) : null;
+        setMissingWoodId(wanted && !pick ? wanted : null);
+        if (!pick) {
+          try {
+            const parsed = JSON.parse(localStorage.getItem('zenkar_selected_wood') || 'null');
+            pick = parsed ? data.find(w => w.id === parsed.id) : null;
+          } catch { /* ignore */ }
         }
+        setSelectedWood(pick || data[0] || null);
+        setWoodsState('ok');
       })
-      .catch(console.error);
+      .catch((e) => {
+        console.error(e);
+        setWoodsState('error');
+      });
   }, []);
+
+  useEffect(() => { fetchWoods(); }, [fetchWoods]);
+  const woodsReady = woodsState === 'ok';
+  const notReadyMessage = "Wood prices haven't loaded, so the estimate can't be saved yet. Nothing has been changed.";
 
   useEffect(() => {
     if (selectedWood) {
@@ -200,6 +215,7 @@ export default function WoodEstimator() {
   });
 
   const saveEstimate = async () => {
+    if (!woodsReady) { toast.error(notReadyMessage); return; }
     if (!saveEstimateName.trim()) return;
     setIsSaving(true);
     try {
@@ -220,6 +236,7 @@ export default function WoodEstimator() {
   };
 
   const updateExistingEstimate = async () => {
+    if (!woodsReady) { toast.error(notReadyMessage); return; }
     if (!editingEstimateId || !saveEstimateName.trim()) return;
     setIsSaving(true);
     try {
@@ -239,6 +256,7 @@ export default function WoodEstimator() {
 
   const applyToOrder = async () => {
     if (!returnToOrder) return;
+    if (!woodsReady) { toast.error(notReadyMessage); return; }
     setIsSaving(true);
     try {
       const data = getEstimatePayload();
@@ -259,7 +277,8 @@ export default function WoodEstimator() {
 
       const hasValidItemId = returnToOrder.itemId && typeof returnToOrder.itemId === 'number' && !isNaN(returnToOrder.itemId);
       if (hasValidItemId) {
-        await api.patch(`/orders/items/${returnToOrder.itemId}/estimate`, payload);
+        const saved = await patchEstimate(`/orders/items/${returnToOrder.itemId}/estimate`, payload);
+        if (!saved) return;
         toast.success(`Estimate applied to Order #${returnToOrder.orderId || ''}! (Quote: ₹${effectiveQuote.toLocaleString()})`);
         navigate(returnToOrder.returnUrl || `/orders/${returnToOrder.orderId}`);
       } else {
@@ -289,6 +308,7 @@ export default function WoodEstimator() {
 
   const applyToProduct = async () => {
     if (!returnToProduct) return;
+    if (!woodsReady) { toast.error(notReadyMessage); return; }
     setIsSaving(true);
     try {
       const data = getEstimatePayload();
@@ -309,7 +329,8 @@ export default function WoodEstimator() {
       };
 
       if (returnToProduct.productId) {
-        await api.patch(`/products/${returnToProduct.productId}/estimate`, payload);
+        const saved = await patchEstimate(`/products/${returnToProduct.productId}/estimate`, payload);
+        if (!saved) return;
         toast.success(`Estimate attached to ${returnToProduct.productName || 'product'}! (Quote: ₹${effectiveQuote.toLocaleString()})`);
         navigate(returnToProduct.returnUrl || '/products');
       } else {
@@ -353,8 +374,10 @@ export default function WoodEstimator() {
     setSaveEstimateName(estimate.name || '');
     setActiveTemplate(data.activeTemplate || 'custom');
     if (data.selectedWoodId) {
+      pendingWoodIdRef.current = data.selectedWoodId;
       const wood = woodTypes.find(w => w.id === data.selectedWoodId);
       if (wood) setSelectedWood(wood);
+      if (woodTypes.length > 0) setMissingWoodId(wood ? null : data.selectedWoodId);
     }
     setBlocks((data.blocks || STANDARD_BLOCKS.custom).map(b => ({
       ...b,
@@ -392,12 +415,15 @@ export default function WoodEstimator() {
     setLoadModalVisible(false);
   };
 
+  // Show the saved estimate straight away (EST-01); its wood is selected when the prices arrive.
+  const initialEstimateLoaded = useRef(false);
   useEffect(() => {
-    if (location.state?.loadEstimate && woodTypes.length > 0) {
+    if (location.state?.loadEstimate && !initialEstimateLoaded.current) {
+      initialEstimateLoaded.current = true;
       loadEstimate(location.state.loadEstimate);
       window.history.replaceState({}, document.title)
     }
-  }, [location.state, woodTypes]);
+  }, [location.state]);
 
   const deleteSavedEstimate = async (id) => {
     try {
@@ -526,7 +552,7 @@ export default function WoodEstimator() {
             </button>
             <button
               onClick={applyToOrder}
-              disabled={isSaving}
+              disabled={isSaving || !woodsReady}
               className="px-3 sm:px-3.5 py-1 bg-gray-900 hover:bg-black text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-amber-400" />}
@@ -575,13 +601,43 @@ export default function WoodEstimator() {
             </button>
             <button
               onClick={applyToProduct}
-              disabled={isSaving}
+              disabled={isSaving || !woodsReady}
               className="px-3 sm:px-3.5 py-1 bg-gray-900 hover:bg-black text-white rounded-lg text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
             >
               {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-amber-400" />}
               <span>Attach to Product</span>
             </button>
           </div>
+        </div>
+      )}
+
+      {woodsState !== 'ok' && (
+        <div
+          role="alert"
+          className={`px-4 py-2 text-sm font-semibold flex items-center justify-between gap-3 ${woodsState === 'error' ? 'bg-red-50 text-red-800 border-b border-red-200' : 'bg-gray-50 text-gray-600 border-b border-gray-200'}`}
+        >
+          <span className="flex items-center gap-2">
+            {woodsState === 'loading' && <Loader2 className="w-4 h-4 animate-spin" />}
+            {woodsState === 'error'
+              ? "Couldn't load wood prices from the server, and none are saved in this browser yet. Saving is turned off so nothing gets overwritten."
+              : 'Loading wood prices… saving is available once they arrive.'}
+          </span>
+          {woodsState === 'error' && (
+            <button onClick={fetchWoods} className="px-3 py-1 rounded-lg bg-red-700 text-white text-xs font-bold">
+              Try again
+            </button>
+          )}
+        </div>
+      )}
+      {woodsReady && woodsCachedAt && (
+        <div role="status" className="px-4 py-2 text-sm font-semibold bg-amber-50 text-amber-900 border-b border-amber-200 flex items-center justify-between gap-3">
+          <span>Server not reachable: using wood prices saved in this browser on {formatCachedAt(woodsCachedAt)}. Estimates work; attaching to a product or order needs the server.</span>
+          <button onClick={fetchWoods} className="px-3 py-1 rounded-lg bg-amber-700 text-white text-xs font-bold">Try again</button>
+        </div>
+      )}
+            {woodsReady && missingWoodId && (
+        <div role="status" className="px-4 py-2 text-sm font-semibold bg-amber-50 text-amber-900 border-b border-amber-200">
+          This estimate used a wood that is no longer in the price list ({missingWoodId}). Pick the wood again before saving; the total below uses {selectedWood?.name || 'the first wood'}.
         </div>
       )}
 
@@ -1288,7 +1344,7 @@ export default function WoodEstimator() {
             {returnToProduct && (
               <button
                 onClick={applyToProduct}
-                disabled={isSaving}
+                disabled={isSaving || !woodsReady}
                 className="px-3 sm:px-4 py-1.5 bg-amber-400 hover:bg-amber-500 text-gray-950 font-black rounded-lg text-xs uppercase tracking-wider flex items-center gap-1 shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
                 {isSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
