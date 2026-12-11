@@ -1,0 +1,7 @@
+[Unit]
+Description=Pull Zenkar production DB backup from cloud server
+
+[Service]
+Type=oneshot
+ExecStart=/home/zenkar/bin/zenkar-db-backup.sh
+Nice=10

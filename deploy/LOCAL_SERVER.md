@@ -95,6 +95,12 @@ The local server stores offline/cold backups of the cloud production database (`
 * **Local Storage Directory**: `/home/zenkar/backups/production/`
 * **Format**: SQL text (`.sql`) and compressed gzip (`.sql.gz`)
 
+### Automatic backups (since 2026-12-10)
+`~/bin/zenkar-db-backup.sh` runs every minute via the user timer `zenkar-db-backup.timer` (source: `deploy/pi/`). It only dumps when the newest good `auto_production_*.sql.gz` is older than 1 hour, so during an outage it retries every minute and grabs a copy as soon as the server answers. A dump is kept only if gzip is intact, pg_dump's "dump complete" footer is present and it is over 1 MB. Keeps 30 days (never fewer than 20 files); manual backups are never deleted. Log: `~/backups/production/backup.log`.
+
+### Read-only local copy of the app (since 2026-12-10)
+**http://192.168.68.115:8090** on the home Wi-Fi: the web app running on the Pi from the latest backup, same logins as the real one. The database is read-only (`default_transaction_read_only = on`), so nothing entered there can be lost; saving shows an error. Built natively on the Pi (the Docker Hub images are amd64-only) from `~/zenkar-local/` (compose file: `deploy/pi/zenkar-local-compose.yml`, its own `JWT_SECRET` in `~/zenkar-local/.env`). `~/bin/zenkar-local-refresh.sh` reloads it from the newest backup (~8 s, the old copy stays until the new one loads) and runs automatically after every successful backup. To update the code: copy a fresh `git archive HEAD backend frontend packages` into `~/zenkar-local/src`, then `docker compose build && docker compose up -d`.
+
 ### Pulling a Fresh Production Dump from Cloud to Local Server
 Run this from the local server or your local machine:
 ```bash

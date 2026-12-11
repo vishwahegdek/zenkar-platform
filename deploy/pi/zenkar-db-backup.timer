@@ -1,0 +1,10 @@
+[Unit]
+Description=Try Zenkar DB backup every minute (dumps only when last good one is >1h old)
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

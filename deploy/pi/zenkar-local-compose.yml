@@ -1,0 +1,38 @@
+# Zenkar READ-ONLY local copy on the Pi, restored from the latest backup.
+# Web: http://192.168.68.115:8090   (LAN only)
+name: zenkar_local
+services:
+  db:
+    image: postgres:15-alpine
+    container_name: zenkar-local-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: order_book
+    volumes:
+      - zenkar_local_db:/var/lib/postgresql/data
+    networks: [zl]
+  backend:
+    build: { context: ./src, dockerfile: backend/Dockerfile }
+    image: zenkar-local-backend
+    container_name: zenkar-local-backend
+    restart: unless-stopped
+    depends_on: [db]
+    env_file: .env
+    environment:
+      DATABASE_URL: "postgresql://postgres:postgres@db:5432/order_book?schema=public"
+    networks:
+      zl: { aliases: [backend] }
+  frontend:
+    build: { context: ./src, dockerfile: frontend/Dockerfile }
+    image: zenkar-local-frontend
+    container_name: zenkar-local-frontend
+    restart: unless-stopped
+    depends_on: [backend]
+    ports: ["8090:5173"]
+    networks: [zl]
+volumes:
+  zenkar_local_db:
+networks:
+  zl:
