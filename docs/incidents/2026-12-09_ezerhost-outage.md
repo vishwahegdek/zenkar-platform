@@ -59,6 +59,8 @@ Stable since 10 Dec 10:02 IST (disk I/O pressure ≈ 0 %). Data intact: Pi backu
 | 14:27–14:32 | **Kuma: down** (5 min) |
 | from ~14:32 | Recovered without a reboot; at 21:26 I/O pressure 0 %, load 0, all hourly backups OK |
 
+| 11 Dec ~00:08 | Server rebooted again (seen at 08:05 IST as up 7 h 57 m); healthy afterwards, I/O pressure 0 % |
+
 **Owner decision (10 Dec): move provider.** Comparing options, monthly billing only (no long prepay).
 
 ## Observations for the provider conversation
