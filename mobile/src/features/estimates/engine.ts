@@ -63,3 +63,13 @@ export const newGeneric = (woodId = ''): EstimateData => ({
   notes: '',
   version: ENGINE_VERSION,
 });
+
+/** The price an estimate quotes: the typed quote if set, else the calculated total. 0 when unknown. */
+export function estimateQuote(data: unknown): number {
+  if (!hasEstimate(data)) return 0;
+  const d = data as Record<string, unknown>;
+  const q = Number(d.quotedAmount);
+  if (q > 0) return q;
+  const f = Number(d.finalCost ?? d.totalCost);
+  return f > 0 ? f : 0;
+}

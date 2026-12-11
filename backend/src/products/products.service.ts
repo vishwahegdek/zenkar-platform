@@ -1,5 +1,6 @@
 import { assertNotWipingEstimate } from '../common/estimates/estimate-guard';
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -122,6 +123,7 @@ export class ProductsService {
       where: { id },
       data: {
         ...updateProductDto,
+        ...(updateProductDto.estimateData === null ? { estimateData: Prisma.DbNull } : {}), // [EST-02]
         updatedById: userId,
       },
       include: {
@@ -187,7 +189,7 @@ export class ProductsService {
     assertNotWipingEstimate(product.estimateData, body.estimateData, body.replaceFilledEstimate, `"${product.name}"`);
 
     const updateData: any = {
-      estimateData: body.estimateData ?? null,
+      estimateData: body.estimateData ?? Prisma.DbNull, // SQL NULL, not JSON null [EST-02]
       savedEstimateId: body.savedEstimateId ?? null,
       updatedById: userId,
     };

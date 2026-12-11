@@ -8,7 +8,7 @@ import { ScreenContainer } from '@/components/ui/ScreenContainer';
 import { usePaymentAccounts } from '@/features/accounts/usePaymentAccounts';
 import { useOrder, useUpdateItemStatus, useUpdateOrderStatus } from '@/features/orders/api';
 import { useItemEstimate } from '@/features/estimates/api';
-import { canEstimate, estimateBadge, hasEstimate, isDoorFrame } from '@/features/estimates/engine';
+import { canEstimate, estimateBadge, hasEstimate, isDoorFrame, estimateQuote } from '@/features/estimates/engine';
 import { openEstimate } from '@/features/estimates/session';
 import type { EstimateData } from '@/features/estimates/types';
 import { DiscountSheet } from '@/features/orders/DiscountSheet';
@@ -239,6 +239,11 @@ export default function OrderDetailsScreen() {
                     </Pressable>
                   )}
                   {hasEstimate(item.estimateData) && !!item.estimateData.notes && <Text style={styles.muted}>{String(item.estimateData.notes)}</Text>}
+                  {estimateQuote(item.estimateData) > 0 && Math.abs(estimateQuote(item.estimateData) - Number(item.unitPrice)) >= 1 && (
+                    <Text style={styles.priceDiffers}>
+                      Estimate quoted {formatINR(estimateQuote(item.estimateData))} · line price {formatINR(item.unitPrice)}
+                    </Text>
+                  )}
                 </View>
               );
             })}
@@ -396,6 +401,7 @@ const styles = StyleSheet.create({
   itemStatus: { minHeight: 32, paddingHorizontal: 10, borderRadius: 16, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 4 },
   itemStatusText: { fontSize: 12, fontWeight: '500' },
   estimate: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 40, backgroundColor: '#fffbeb', borderColor: '#fcd34d', borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
+  priceDiffers: { marginTop: 4, fontSize: 12, fontWeight: '600', color: '#b45309' },
   estimateEdit: { fontSize: 12, fontWeight: '700', color: '#1d4ed8' },
   estimateAdd: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', minHeight: 40, paddingHorizontal: 12, borderRadius: 8, borderWidth: 1, borderStyle: 'dashed', borderColor: '#93c5fd', backgroundColor: '#eff6ff' },
   estimateAddText: { fontSize: 13, fontWeight: '700', color: '#1d4ed8' },

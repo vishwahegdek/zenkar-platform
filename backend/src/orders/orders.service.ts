@@ -246,7 +246,7 @@ export class OrdersService implements OnModuleInit {
               unitPrice: item.unitPrice,
               lineTotal: item.lineTotal,
               status: ItemStatus.CONFIRMED,
-              estimateData: item.estimateData ?? null,
+              estimateData: item.estimateData ?? Prisma.DbNull, // SQL NULL, not JSON null [EST-02]
               savedEstimateId: item.savedEstimateId ?? null,
             })),
           },
@@ -543,7 +543,7 @@ export class OrdersService implements OnModuleInit {
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         lineTotal: item.lineTotal,
-        estimateData: item.estimateData ?? null,
+        estimateData: item.estimateData ?? Prisma.DbNull, // SQL NULL, not JSON null [EST-02]
         savedEstimateId: item.savedEstimateId ?? null,
       };
       const old = item.id != null ? byId.get(item.id) : undefined;
@@ -1579,7 +1579,7 @@ export class OrdersService implements OnModuleInit {
       const updated = await tx.orderItem.update({
         where: { id: itemId },
         data: {
-          estimateData: estimateData ?? null,
+          estimateData: estimateData ?? Prisma.DbNull, // [EST-02]
           savedEstimateId: savedEstimateId ?? null,
           unitPrice,
           lineTotal,

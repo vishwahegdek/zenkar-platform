@@ -335,8 +335,13 @@ export default function OrderForm() {
         quantity: qty,
         unitPrice: effectivePrice,
         lineTotal: qty * effectivePrice,
-        estimateData: product.estimateData || currentItem.estimateData || null,
-        savedEstimateId: product.savedEstimateId || currentItem.savedEstimateId || null,
+        // A different product brings only its own estimate; the old line's estimate belonged to the old product.
+        estimateData: currentItem.productId === product.id
+          ? (currentItem.estimateData || product.estimateData || null)
+          : (product.estimateData || null),
+        savedEstimateId: currentItem.productId === product.id
+          ? (currentItem.savedEstimateId || product.savedEstimateId || null)
+          : (product.savedEstimateId || null),
         touched: false,
       };
       return { ...prev, items: newItems };
