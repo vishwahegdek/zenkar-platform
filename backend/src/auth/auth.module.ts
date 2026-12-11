@@ -15,7 +15,7 @@ import { getJwtSecret } from './jwt-secret';
     JwtModule.registerAsync({
       useFactory: () => ({
         secret: getJwtSecret(),
-        signOptions: { expiresIn: '7d' },
+        signOptions: { expiresIn: '30d' }, // owner's choice 2026-12-11: stay signed in for a month
       }),
     }),
   ],
